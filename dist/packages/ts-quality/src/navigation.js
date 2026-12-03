@@ -1,11 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.compareInterventionLineage = exports.collectGitContext = void 0;
 exports.buildNavigation = buildNavigation;
-exports.compareInterventionLineage = compareInterventionLineage;
-exports.collectGitContext = collectGitContext;
 exports.renderNavigationText = renderNavigationText;
-const child_process_1 = require("child_process");
 const index_1 = require("../../evidence-model/src/index");
+var navigation_git_1 = require("./navigation-git");
+Object.defineProperty(exports, "collectGitContext", { enumerable: true, get: function () { return navigation_git_1.collectGitContext; } });
+var navigation_lineage_1 = require("./navigation-lineage");
+Object.defineProperty(exports, "compareInterventionLineage", { enumerable: true, get: function () { return navigation_lineage_1.compareInterventionLineage; } });
 const CLASS_RANK = {
     'evidence-invalidity': 1,
     'governance-veto': 2,
@@ -230,161 +232,6 @@ function buildNavigation(input) {
         ...(input.lineage ? { lineage: input.lineage } : {}),
         ...(input.git ? { context: { git: input.git } } : {})
     };
-}
-function digestsChanged(before, after) {
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]).sort((left, right) => left.localeCompare(right));
-}
-/**
- * Compares an observed survivor in `before` with the same site in `after`. A site counts as cleared only when it
- * was freshly executed and killed behind a green baseline, its identity and source are unchanged, and the only
- * context change is an edit to the declared test files.
- */
-function compareInterventionLineage(before, after, declaredTests) {
-    const declared = [...new Set(declaredTests.map((entry) => (0, index_1.normalizePath)(entry)))].sort((left, right) => left.localeCompare(right));
-    const beforeContext = before.mutationContext;
-    const afterContext = after.mutationContext;
-    const runChanges = [];
-    if (beforeContext && afterContext) {
-        const testChanges = digestsChanged(beforeContext.testFileDigests, afterContext.testFileDigests);
-        if (declared.some((file) => beforeContext.testFileDigests[file] !== undefined && afterContext.testFileDigests[file] === undefined))
-            runChanges.push('test-deleted');
-        if (testChanges.some((file) => !declared.includes(file)))
-            runChanges.push('undeclared-test-change');
-        if (!declared.some((file) => testChanges.includes(file)))
-            runChanges.push('declared-test-unchanged');
-        if ((0, index_1.stableStringify)(beforeContext.testCommand) !== (0, index_1.stableStringify)(afterContext.testCommand))
-            runChanges.push('command-changed');
-        if (beforeContext.timeoutMs !== afterContext.timeoutMs)
-            runChanges.push('timeout-changed');
-        if ((0, index_1.stableStringify)(beforeContext.runtime) !== (0, index_1.stableStringify)(afterContext.runtime))
-            runChanges.push('runtime-changed');
-        if (beforeContext.environmentDigest !== afterContext.environmentDigest)
-            runChanges.push('environment-changed');
-        if (digestsChanged(beforeContext.dependencyDigests, afterContext.dependencyDigests).length > 0)
-            runChanges.push('dependency-changed');
-        if ((0, index_1.stableStringify)(beforeContext.tool) !== (0, index_1.stableStringify)(afterContext.tool))
-            runChanges.push('tool-changed');
-        // Any changed source file can explain a kill, not only the survivor's own file.
-        const sourceDigests = (run) => Object.fromEntries(run.files.map((entry) => [(0, index_1.normalizePath)(entry.filePath), entry.digest]));
-        const sourceChanged = digestsChanged(sourceDigests(before), sourceDigests(after)).length > 0;
-        if (sourceChanged)
-            runChanges.push('source-changed');
-        if (!sourceChanged && beforeContext.nonTestFilesDigest !== afterContext.nonTestFilesDigest)
-            runChanges.push('support-file-changed');
-    }
-    if (before.controlPlane?.configDigest !== after.controlPlane?.configDigest)
-        runChanges.push('config-changed');
-    if ((0, index_1.stableStringify)(before.controlPlane?.policy ?? null) !== (0, index_1.stableStringify)(after.controlPlane?.policy ?? null))
-        runChanges.push('policy-changed');
-    const excludedAfter = new Set((after.mutationSelection?.excluded ?? []).map((entry) => entry.siteId));
-    const observedSurvivors = before.mutations.filter((result) => result.status === 'survived' && result.origin !== 'not-executed');
-    const sites = observedSurvivors.map((survivor) => {
-        const base = { siteId: survivor.siteId, filePath: survivor.filePath, line: survivor.span?.startLine ?? null, original: survivor.original ?? null, replacement: survivor.replacement ?? null };
-        const unknown = (reason, contextChanges, detail) => ({
-            ...base, status: 'unknown', reason, contextChanges, statement: `observed survivor before; ${detail}; the obligation stays open`, clearsObligation: false
-        });
-        if (!beforeContext || !afterContext) {
-            return unknown('no-execution-context', runChanges, 'a run lacks the recorded execution context needed to compare');
-        }
-        const afterResult = after.mutations.find((result) => result.siteId === survivor.siteId);
-        if (!after.changedFiles.map((entry) => (0, index_1.normalizePath)(entry)).includes((0, index_1.normalizePath)(survivor.filePath))) {
-            return unknown('outside-after-scope', runChanges, 'the after run did not include this file in its changed scope');
-        }
-        if (!afterResult) {
-            return excludedAfter.has(survivor.siteId)
-                ? unknown('not-selected-after', runChanges, 'the site was not selected after')
-                : unknown('site-identity-missing', runChanges, 'no site with the same identity exists after (the source moved or changed)');
-        }
-        if (after.mutationBaseline?.status !== 'pass') {
-            return unknown('baseline-not-green-after', runChanges, 'the after baseline was not green');
-        }
-        if (afterResult.status === 'error' || afterResult.status === 'invalid' || afterResult.status === 'skipped') {
-            return unknown('no-verdict-after', runChanges, `the site has no verdict after (${afterResult.errorKind ?? afterResult.status})`);
-        }
-        if (afterResult.origin === 'cached') {
-            return unknown('cached-after', runChanges, 'the after result is a cached reuse, not a fresh observation');
-        }
-        const siteChanges = [...runChanges];
-        if (afterResult.status === 'survived') {
-            return { ...base, status: 'still-survived', contextChanges: siteChanges, statement: 'observed survivor before; observed survivor after', clearsObligation: false };
-        }
-        if (siteChanges.length > 0) {
-            return { ...base, status: 'killed-with-context-change', contextChanges: siteChanges, statement: `observed survivor before; observed kill after, but the context also changed (${siteChanges.join(', ')}), so the kill is not attributed to the declared test edit`, clearsObligation: false };
-        }
-        return { ...base, status: 'observed-kill-after-declared-intervention', contextChanges: [], statement: 'observed survivor before; observed kill after declared test edit. This is an observation under a fixed context, not proof that the edit alone is responsible', clearsObligation: true };
-    });
-    return {
-        comparison: 'intervention-lineage',
-        beforeRunId: before.runId,
-        afterRunId: after.runId,
-        declaredTests: declared,
-        contextChanges: runChanges,
-        sites,
-        clearsBroaderInvariants: false,
-        note: 'Clearing a mutation site never clears an invariant obligation; that still needs a current focused witness and governance.'
-    };
-}
-// Pinned settings so Git facts do not depend on user configuration, never refresh the index and never run fsmonitor.
-const GIT_PINNED_CONFIG = ['core.fsmonitor=false', 'core.untrackedCache=false', 'core.quotePath=false', 'log.follow=false', 'log.showSignature=false', 'log.mailmap=false', 'status.showUntrackedFiles=normal', 'diff.renames=true'];
-function git(rootDir, args) {
-    const result = (0, child_process_1.spawnSync)('git', ['--no-optional-locks', ...GIT_PINNED_CONFIG.flatMap((setting) => ['-c', setting]), '-C', rootDir, ...args], {
-        encoding: 'utf8',
-        env: { ...process.env, GIT_LITERAL_PATHSPECS: '1', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' }
-    });
-    return { ok: result.status === 0, stdout: (result.stdout ?? '').trim(), missing: result.error?.code === 'ENOENT' };
-}
-function utcSeconds(iso) {
-    return new Date(iso).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-/** Read-only Git facts for the given files, pinned to an explicit ancestor commit. Facts, not evidence. */
-function collectGitContext(rootDir, horizon, files) {
-    const note = 'Git history facts, not evidence: they never create, clear or outrank an obligation.';
-    if (horizon.startsWith('-') || horizon.length === 0) {
-        throw new Error(`--git-horizon must name a commit, not an option: ${horizon}`);
-    }
-    const empty = { horizon, note, files: [], hints: [] };
-    const inside = git(rootDir, ['rev-parse', '--is-inside-work-tree']);
-    if (inside.missing) {
-        return { available: false, reason: 'git-unavailable', ...empty };
-    }
-    if (inside.stdout !== 'true') {
-        return { available: false, reason: 'not-a-git-repository', ...empty };
-    }
-    const shallow = git(rootDir, ['rev-parse', '--is-shallow-repository']).stdout === 'true';
-    const resolved = git(rootDir, ['rev-parse', '--verify', '--quiet', `${horizon}^{commit}`]);
-    if (!resolved.ok) {
-        return { available: false, reason: 'horizon-not-in-history', shallow, ...empty };
-    }
-    if (!git(rootDir, ['merge-base', '--is-ancestor', resolved.stdout, 'HEAD']).ok) {
-        return { available: false, reason: 'horizon-not-ancestor', shallow, ...empty };
-    }
-    const head = git(rootDir, ['rev-parse', 'HEAD']).stdout;
-    const prefix = git(rootDir, ['rev-parse', '--show-prefix']).stdout;
-    const range = `${resolved.stdout}..HEAD`;
-    const facts = [...new Set(files.map((entry) => (0, index_1.normalizePath)(entry)))].sort((left, right) => left.localeCompare(right)).map((filePath) => {
-        // --follow keeps history across renames, so counts and renamedFrom describe the same file.
-        const log = git(rootDir, ['log', '--follow', '--format=%H%x09%aE%x09%cI', range, '--', filePath]).stdout.split('\n').filter(Boolean);
-        const status = git(rootDir, ['status', '--porcelain', '--', filePath]).stdout;
-        const renames = git(rootDir, ['log', '--follow', '--name-status', '--format=', range, '--', filePath]).stdout.split('\n').filter((line) => /^R\d*\t/.test(line));
-        const oldestTopLevel = renames[renames.length - 1]?.split('\t')[1];
-        // name-status paths are relative to the repository top level; report them relative to --root like filePath.
-        const oldest = oldestTopLevel && prefix && oldestTopLevel.startsWith(prefix) ? oldestTopLevel.slice(prefix.length) : oldestTopLevel;
-        return {
-            filePath,
-            commitsSinceHorizon: log.length,
-            lastCommitAt: log[0] ? utcSeconds(log[0].split('\t')[2]) : null,
-            authorCount: new Set(log.map((line) => line.split('\t')[1])).size,
-            uncommittedChanges: status.length > 0 && !status.startsWith('??'),
-            untracked: status.startsWith('??'),
-            ...(oldest && oldest !== filePath ? { renamedFrom: oldest } : {})
-        };
-    });
-    const hints = facts.flatMap((fact) => [
-        ...(fact.uncommittedChanges ? [{ filePath: fact.filePath, hint: 'uncommitted-changes' }] : []),
-        ...(fact.commitsSinceHorizon >= 5 ? [{ filePath: fact.filePath, hint: 'high-churn' }] : []),
-        ...(fact.renamedFrom ? [{ filePath: fact.filePath, hint: 'renamed' }] : [])
-    ]);
-    return { available: true, horizon, horizonCommit: resolved.stdout, head, shallow, note, files: facts, hints };
 }
 function experimentText(experiment) {
     return `   experiment (not run): argv ${JSON.stringify(experiment.argv)} cwd ${experiment.cwd} inputs ${JSON.stringify(experiment.inputs)}; stop when: ${experiment.stopCriteria}`;

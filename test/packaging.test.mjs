@@ -78,6 +78,9 @@ const expectedStageRuntimeFilesByPackage = {
     'src/witness.js.map'
   ],
   governance: [
+    'src/expression-facts.d.ts',
+    'src/expression-facts.js',
+    'src/expression-facts.js.map',
     'src/import-collector.d.ts',
     'src/import-collector.js',
     'src/import-collector.js.map',
@@ -86,7 +89,10 @@ const expectedStageRuntimeFilesByPackage = {
     'src/import-provenance.js.map',
     'src/index.d.ts',
     'src/index.js',
-    'src/index.js.map'
+    'src/index.js.map',
+    'src/provenance-values.d.ts',
+    'src/provenance-values.js',
+    'src/provenance-values.js.map'
   ],
   invariants: [
     'src/evaluate.d.ts',
@@ -106,14 +112,29 @@ const expectedStageRuntimeFilesByPackage = {
     'src/witness-plans.js.map'
   ],
   legitimacy: [
+    'src/amendments.d.ts',
+    'src/amendments.js',
+    'src/amendments.js.map',
+    'src/authorize.d.ts',
+    'src/authorize.js',
+    'src/authorize.js.map',
     'src/index.d.ts',
     'src/index.js',
     'src/index.js.map'
   ],
   'policy-engine': [
+    'src/evaluate.d.ts',
+    'src/evaluate.js',
+    'src/evaluate.js.map',
     'src/index.d.ts',
     'src/index.js',
-    'src/index.js.map'
+    'src/index.js.map',
+    'src/invariant-evidence.d.ts',
+    'src/invariant-evidence.js',
+    'src/invariant-evidence.js.map',
+    'src/reports.d.ts',
+    'src/reports.js',
+    'src/reports.js.map'
   ],
   'ts-mutate': [
     'src/catalog.d.ts',
@@ -190,6 +211,12 @@ const expectedStageRuntimeFilesByPackage = {
     'src/navigation.d.ts',
     'src/navigation.js',
     'src/navigation.js.map',
+    'src/navigation-git.d.ts',
+    'src/navigation-git.js',
+    'src/navigation-git.js.map',
+    'src/navigation-lineage.d.ts',
+    'src/navigation-lineage.js',
+    'src/navigation-lineage.js.map',
     'src/package-index.d.ts',
     'src/package-index.js',
     'src/package-index.js.map',
