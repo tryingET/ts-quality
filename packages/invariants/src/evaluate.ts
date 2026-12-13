@@ -296,6 +296,17 @@ export function evaluateInvariants(options: InvariantEvaluationOptions): Behavio
     }
 
     for (const region of options.changedRegions.filter((region) => files.includes(normalizePath(region.filePath)))) {
+      if (!changedByFile.has(normalizePath(region.filePath))) {
+        continue;
+      }
+      if (region.kind === 'metadata') {
+        evidence.push(`Changed region ${region.hunkId} in ${region.filePath} is metadata-only (rename or mode change with no line edits).`);
+        continue;
+      }
+      if (region.kind === 'deletion' || region.span.startLine > region.span.endLine) {
+        evidence.push(`Changed region ${region.hunkId} in ${region.filePath} is deletion-only (no new-side lines for mutation testing); review behavior coverage manually.`);
+        continue;
+      }
       const regionMutations = fileMutations.filter((site) => {
         if (site.filePath !== normalizePath(region.filePath)) {
           return false;
@@ -307,7 +318,7 @@ export function evaluateInvariants(options: InvariantEvaluationOptions): Behavio
         }
         return false;
       });
-      if (regionMutations.length === 0 && changedByFile.has(normalizePath(region.filePath))) {
+      if (regionMutations.length === 0) {
         evidence.push(`Changed region ${region.hunkId} in ${region.filePath} has no selected mutation sites; review test specificity manually.`);
       }
     }

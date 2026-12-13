@@ -24,7 +24,10 @@ function sortedUniqueNormalized(values) {
     return [...new Set(values.map((item) => (0, index_1.normalizePath)(item)).filter(Boolean))].sort((left, right) => left.localeCompare(right));
 }
 function changedRegionSignatures(regions) {
-    return [...new Set(regions.map((region) => `${(0, index_1.normalizePath)(region.filePath)}:${region.span.startLine}-${region.span.endLine}`))]
+    return [...new Set(regions.map((region) => {
+            const kind = region.kind ?? (region.span.startLine > region.span.endLine ? 'deletion' : 'added');
+            return `${(0, index_1.normalizePath)(region.filePath)}:${kind}:${region.span.startLine}-${region.span.endLine}`;
+        }))]
         .sort((left, right) => left.localeCompare(right));
 }
 function equalStringLists(left, right) {

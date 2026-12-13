@@ -42,7 +42,10 @@ function sortedUniqueNormalized(values: string[]): string[] {
   return [...new Set(values.map((item) => normalizePath(item)).filter(Boolean))].sort((left, right) => left.localeCompare(right));
 }
 function changedRegionSignatures(regions: RunArtifact['changedRegions']): string[] {
-  return [...new Set(regions.map((region) => `${normalizePath(region.filePath)}:${region.span.startLine}-${region.span.endLine}`))]
+  return [...new Set(regions.map((region) => {
+    const kind = region.kind ?? (region.span.startLine > region.span.endLine ? 'deletion' : 'added');
+    return `${normalizePath(region.filePath)}:${kind}:${region.span.startLine}-${region.span.endLine}`;
+  }))]
     .sort((left, right) => left.localeCompare(right));
 }
 function equalStringLists(left: string[], right: string[]): boolean {

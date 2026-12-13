@@ -360,6 +360,13 @@ export function analyzeSource(filePath: string, sourceText: string, coverage: Co
     const coverageForFunction = coverageInSpan(fileCoverage, span);
     const complexity = computeComplexity(node);
     const changedBySpan = fileRegions.some((region) => {
+      if (region.kind === 'metadata') {
+        return false;
+      }
+      if (region.kind === 'deletion' || region.span.startLine > region.span.endLine) {
+        const anchor = region.span.endLine;
+        return span.startLine <= anchor && span.endLine >= anchor + 1;
+      }
       for (let line = region.span.startLine; line <= region.span.endLine; line += 1) {
         if (spanOverlaps(line, span)) {
           return true;

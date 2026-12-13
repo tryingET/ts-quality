@@ -160,7 +160,15 @@ export interface ScopeContext {
 /** Why an in-scope file's site is not eligible: outside the changed hunks or, with coveredOnly, without covered LCOV evidence. */
 export function eligibilityExclusion(site: MutationSite, context: ScopeContext): 'outside-changed-hunks' | 'uncovered' | undefined {
   const fileRegions = context.changedRegions.filter((item) => normalizePath(item.filePath) === site.filePath);
-  if (fileRegions.length > 0 && !fileRegions.some((region) => region.span.startLine <= site.span.endLine && region.span.endLine >= site.span.startLine)) {
+  if (
+    fileRegions.length > 0 &&
+    !fileRegions.some((region) => {
+      if (region.kind === 'deletion' || region.kind === 'metadata' || region.span.startLine > region.span.endLine) {
+        return false;
+      }
+      return region.span.startLine <= site.span.endLine && region.span.endLine >= site.span.startLine;
+    })
+  ) {
     return 'outside-changed-hunks';
   }
   if (context.coveredOnly && !coverageForLine(site.filePath, site.span.startLine, context.coverage)) {

@@ -10,6 +10,16 @@ type: "reference"
 
 ## [Unreleased]
 
+### Breaking Changes
+
+Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md`](docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md).
+
+- Unified diff parsing (`changeSet.diffFile`) now treats **changed lines as added/modified new-side lines** rather than full `@@` hunk ranges. Unchanged context lines are excluded, pure deletions emit empty-interval `kind: "deletion"` anchors (`startLine = anchor + 1, endLine = anchor`), and rename-only/mode-only entries emit zero-line `kind: "metadata"` regions. `trend` includes region `kind` in its hunk signature, so runs across this upgrade report `changed hunk scope differs` once.
+
+### Fixed
+
+- `parseUnifiedDiff` now tracks hunk-body old/new line counts so mid-hunk `+++ b/...` added lines are not mistaken for file headers, `+++ /dev/null` resets the active file so deleted-file hunks are never attributed to the previous file, `-U0` `+N,0` deletions do not leak line `N`, trailing TABs on paths with spaces are trimmed, C-escaped quoted UTF-8 paths are decoded, `\ No newline at end of file` markers and CRLF line endings are handled, and `crap4ts` / `ts-mutate` / `invariants` handle deletion-only and metadata-only regions without widening to whole-file scope.
+
 ## [0.8.0] - 2026-10-10
 
 ### Breaking Changes

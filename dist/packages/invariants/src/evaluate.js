@@ -237,6 +237,17 @@ function evaluateInvariants(options) {
                 : `No focused test files matched invariant scope for ${files.join(', ')}; align test names/imports or set requiredTestPatterns.`);
         }
         for (const region of options.changedRegions.filter((region) => files.includes((0, index_1.normalizePath)(region.filePath)))) {
+            if (!changedByFile.has((0, index_1.normalizePath)(region.filePath))) {
+                continue;
+            }
+            if (region.kind === 'metadata') {
+                evidence.push(`Changed region ${region.hunkId} in ${region.filePath} is metadata-only (rename or mode change with no line edits).`);
+                continue;
+            }
+            if (region.kind === 'deletion' || region.span.startLine > region.span.endLine) {
+                evidence.push(`Changed region ${region.hunkId} in ${region.filePath} is deletion-only (no new-side lines for mutation testing); review behavior coverage manually.`);
+                continue;
+            }
             const regionMutations = fileMutations.filter((site) => {
                 if (site.filePath !== (0, index_1.normalizePath)(region.filePath)) {
                     return false;
@@ -248,7 +259,7 @@ function evaluateInvariants(options) {
                 }
                 return false;
             });
-            if (regionMutations.length === 0 && changedByFile.has((0, index_1.normalizePath)(region.filePath))) {
+            if (regionMutations.length === 0) {
                 evidence.push(`Changed region ${region.hunkId} in ${region.filePath} has no selected mutation sites; review test specificity manually.`);
             }
         }
