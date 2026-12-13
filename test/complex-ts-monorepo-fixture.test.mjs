@@ -32,7 +32,9 @@ test('complex TypeScript monorepo fixture proves source-map LCOV, hunk scope, pa
   assert.deepEqual(run.changedRegions, [{
     filePath: 'packages/api/src/token.ts',
     hunkId: 'hunk-0',
-    span: { startLine: 6, endLine: 7 }
+    kind: 'added',
+    span: { startLine: 6, endLine: 7 },
+    hunkSpan: { startLine: 6, endLine: 7 }
   }]);
   assert.deepEqual(run.analysis?.runtimeMirrorRoots, ['dist']);
   assert.equal(run.analysis?.coverageLcovPath, 'coverage/api-token.lcov.info');

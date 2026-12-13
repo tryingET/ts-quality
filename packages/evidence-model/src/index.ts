@@ -69,6 +69,7 @@ export {
 export type {
   BehaviorClaim,
   ChangedRegion,
+  ChangedRegionKind,
   ComplexityEvidence,
   CoverageEvidence,
   ExecutionWitnessBinding,

@@ -40,7 +40,13 @@ test('attestation metadata helpers flag and render unsafe Unicode deterministica
 
 test('parseUnifiedDiff returns changed regions', () => {
   const regions = evidence.parseUnifiedDiff('+++ b/src/auth/token.js\n@@ -1,2 +1,3 @@\n');
-  assert.deepEqual(regions, [{ filePath: 'src/auth/token.js', hunkId: 'hunk-0', span: { startLine: 1, endLine: 3 } }]);
+  assert.deepEqual(regions, [{
+    filePath: 'src/auth/token.js',
+    hunkId: 'hunk-0',
+    kind: 'added',
+    span: { startLine: 1, endLine: 3 },
+    hunkSpan: { startLine: 1, endLine: 3 }
+  }]);
 });
 
 test('collectSourceFiles includes mjs and cjs inputs', () => {

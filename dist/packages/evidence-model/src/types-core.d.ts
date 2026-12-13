@@ -26,10 +26,13 @@ export interface SymbolEntity {
     kind: string;
     span: LineSpan;
 }
+export type ChangedRegionKind = 'added' | 'deletion' | 'metadata';
 export interface ChangedRegion {
     filePath: string;
     hunkId: string;
     span: LineSpan;
+    kind?: ChangedRegionKind | undefined;
+    hunkSpan?: LineSpan | undefined;
 }
 export interface CoverageEvidence {
     kind: 'coverage';
