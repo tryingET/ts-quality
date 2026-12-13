@@ -91,11 +91,12 @@ test('Scenario: span and file targets select by lines and by file; targets outsi
   assert.equal(outside.ledger.targets[0].reason, 'outside-changed-scope');
 });
 
-test('Scenario: the site budget truncates deterministically and records every cut site', () => {
+test('Scenario: the site budget stratifies deterministically across functions and records every cut site', () => {
   const root = repo({ 'src/a.js': SOURCE });
   const all = select(root).sites;
   const limited = select(root, { maxSites: 2 });
-  assert.deepEqual(limited.sites.map((site) => site.id), all.slice(0, 2).map((site) => site.id));
+  assert.deepEqual(lines(limited), ['2:>', '9:===']);
+  assert.deepEqual(limited.ledger.strata, { total: 2, sampled: 2 });
   assert.equal(limited.ledger.excluded.filter((item) => item.reason === 'budget-sites').length, all.length - 2);
   assert.equal(limited.ledger.counts.selected, 2);
 });

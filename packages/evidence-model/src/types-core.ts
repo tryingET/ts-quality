@@ -99,12 +99,24 @@ export interface MutationTargetResolution {
   /** Matched sites that survived the site budget and were selected. */
   selectedSites: number;
 }
+export interface MutationSelectedSiteEntry {
+  siteId: string;
+  filePath: string;
+  line: number;
+  stratum: string;
+}
+export interface MutationSelectionStrataSummary {
+  total: number;
+  sampled: number;
+}
 export interface MutationSelectionLedger {
   version: '1';
   policy: { coveredOnly: boolean; maxSites: number | null; maxDurationMs: number | null; targets: MutationTarget[] };
   counts: { discovered: number; eligible: number; selected: number; excluded: number; executed: number; cached: number; unobserved: number };
   targets: MutationTargetResolution[];
   excluded: Array<{ siteId: string; filePath: string; line: number; reason: MutationExclusionReason }>;
+  selected?: MutationSelectedSiteEntry[] | undefined;
+  strata?: MutationSelectionStrataSummary | undefined;
   /** True only when every selected site has an observed outcome (executed or cached) behind a passing baseline. */
   complete: boolean;
 }

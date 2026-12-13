@@ -42,6 +42,7 @@ export declare function buildAnalysisContext(input: {
 }): AnalysisContext;
 export declare function isSourceTsFile(filePath: string): boolean;
 export declare function builtOutputRoots(runtimeMirrorRoots: string[]): string[];
+export declare function detectUnsampledMutationStrataWarnings(selection: RunArtifact['mutationSelection']): AnalysisWarning[];
 export declare function detectBuiltOutputCoverageWarnings(input: {
     changedFiles: string[];
     coverage: RunArtifact['coverage'];

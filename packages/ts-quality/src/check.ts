@@ -50,6 +50,7 @@ import {
   buildAnalysisContext,
   buildAnalysisManifest,
   detectBuiltOutputCoverageWarnings,
+  detectUnsampledMutationStrataWarnings,
   fileEntities,
   refreshExecutionWitnessPlans,
   symbolEntities
@@ -181,6 +182,7 @@ export function renderMutationPreview(rootDir: string, options?: { changedFiles?
   const selection = previewMutationSelection(rootDir, manifest, crapReport.hotspots, targets);
   const testCommand = manifest.loaded.config.mutations.testCommand;
   if (options?.json) {
+    const stratumBySiteId = new Map((selection.ledger.selected ?? []).map((item) => [item.siteId, item.stratum]));
     return `${stableStringify({
       version: '1',
       kind: 'mutation-preview',
@@ -191,10 +193,19 @@ export function renderMutationPreview(rootDir: string, options?: { changedFiles?
       // Inert suggestion: check runs this argv once per selected site in an isolated copy of the repository root.
       testCommand: { cwd: '.', argv: testCommand },
       selection: selection.ledger,
-      sites: selection.sites.map((site) => ({ id: site.id, filePath: site.filePath, span: site.span, operator: site.operator, original: site.original, replacement: site.replacement, description: site.description }))
+      sites: selection.sites.map((site) => ({
+        id: site.id,
+        filePath: site.filePath,
+        span: site.span,
+        operator: site.operator,
+        original: site.original,
+        replacement: site.replacement,
+        description: site.description,
+        ...(stratumBySiteId.has(site.id) ? { stratum: stratumBySiteId.get(site.id) } : {})
+      }))
     })}\n`;
   }
-  const { counts, policy } = selection.ledger;
+  const { counts, policy, strata } = selection.ledger;
   const reasonCounts = new Map<string, number>();
   for (const item of selection.ledger.excluded) {
     reasonCounts.set(item.reason, (reasonCounts.get(item.reason) ?? 0) + 1);
@@ -204,6 +215,8 @@ export function renderMutationPreview(rootDir: string, options?: { changedFiles?
     `Changed scope: ${manifest.changedFiles.length} file(s)`,
     `Coverage: ${manifest.coverage.length > 0 ? `${manifest.coverage.length} LCOV record(s) from ${manifest.coveragePath}` : `no LCOV at ${manifest.coveragePath} (preview never generates coverage)`}`,
     `Sites: discovered ${counts.discovered}, eligible ${counts.eligible}, selected ${counts.selected}, excluded ${counts.excluded}`,
+    ...(strata ? [`Strata: sampled ${strata.sampled} / ${strata.total}`] : []),
+    ...(strata && strata.sampled < strata.total ? [`Warning: ${strata.total - strata.sampled} eligible stratum/strata are unsampled under maxSites ${policy.maxSites ?? 'none'}; raise maxSites or pass explicit --mutation-targets.`] : []),
     `Budget: maxSites ${policy.maxSites ?? 'none'}, maxDurationMs ${policy.maxDurationMs ?? 'none'}; coveredOnly ${policy.coveredOnly}`
   ];
   if (selection.ledger.targets.length > 0) {
@@ -362,7 +375,10 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
     ...(previousRun ? { previousRun } : {})
   };
   const evaluated = evaluatePolicy(evaluatedInput);
-  const analysisWarnings = detectBuiltOutputCoverageWarnings({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots });
+  const analysisWarnings = [
+    ...detectBuiltOutputCoverageWarnings({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots }),
+    ...detectUnsampledMutationStrataWarnings(mutationRun.selection)
+  ];
   const mutationRemediation = buildMutationRemediation(mutationRun.results);
 
   const repo = buildRepositoryEntity(rootDir, sourceFiles);

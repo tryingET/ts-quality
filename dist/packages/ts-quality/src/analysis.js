@@ -11,6 +11,7 @@ exports.refreshExecutionWitnessPlans = refreshExecutionWitnessPlans;
 exports.buildAnalysisContext = buildAnalysisContext;
 exports.isSourceTsFile = isSourceTsFile;
 exports.builtOutputRoots = builtOutputRoots;
+exports.detectUnsampledMutationStrataWarnings = detectUnsampledMutationStrataWarnings;
 exports.detectBuiltOutputCoverageWarnings = detectBuiltOutputCoverageWarnings;
 exports.refreshExecutionWitnesses = refreshExecutionWitnesses;
 exports.sourceFilesExcludingTests = sourceFilesExcludingTests;
@@ -234,6 +235,24 @@ function builtOutputRoots(runtimeMirrorRoots) {
 function coverageHasFile(coverage, filePath) {
     const normalized = (0, index_1.normalizePath)(filePath);
     return coverage.some((item) => (0, index_1.normalizePath)(item.filePath) === normalized);
+}
+function detectUnsampledMutationStrataWarnings(selection) {
+    const strata = selection?.strata;
+    if (!selection || !strata || strata.sampled >= strata.total) {
+        return [];
+    }
+    const unsampled = strata.total - strata.sampled;
+    return [{
+            code: 'unsampled-mutation-strata',
+            message: `Mutation sampling covered ${strata.sampled} of ${strata.total} eligible strata under maxSites=${selection.policy.maxSites ?? 'none'}; ${unsampled} stratum/strata had zero selected sites.`,
+            evidence: [
+                `sampledStrata=${strata.sampled}`,
+                `totalStrata=${strata.total}`,
+                `selectedSites=${selection.counts.selected}`,
+                `eligibleSites=${selection.counts.eligible}`
+            ],
+            hint: 'Raise mutations.maxSites or pass explicit --mutation-targets to cover unsampled changed regions or functions.'
+        }];
 }
 function detectBuiltOutputCoverageWarnings(input) {
     const roots = builtOutputRoots(input.runtimeMirrorRoots);

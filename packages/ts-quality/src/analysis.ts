@@ -274,6 +274,25 @@ function coverageHasFile(coverage: RunArtifact['coverage'], filePath: string): b
   const normalized = normalizePath(filePath);
   return coverage.some((item) => normalizePath(item.filePath) === normalized);
 }
+export function detectUnsampledMutationStrataWarnings(selection: RunArtifact['mutationSelection']): AnalysisWarning[] {
+  const strata = selection?.strata;
+  if (!selection || !strata || strata.sampled >= strata.total) {
+    return [];
+  }
+  const unsampled = strata.total - strata.sampled;
+  return [{
+    code: 'unsampled-mutation-strata',
+    message: `Mutation sampling covered ${strata.sampled} of ${strata.total} eligible strata under maxSites=${selection.policy.maxSites ?? 'none'}; ${unsampled} stratum/strata had zero selected sites.`,
+    evidence: [
+      `sampledStrata=${strata.sampled}`,
+      `totalStrata=${strata.total}`,
+      `selectedSites=${selection.counts.selected}`,
+      `eligibleSites=${selection.counts.eligible}`
+    ],
+    hint: 'Raise mutations.maxSites or pass explicit --mutation-targets to cover unsampled changed regions or functions.'
+  }];
+}
+
 export function detectBuiltOutputCoverageWarnings(input: { changedFiles: string[]; coverage: RunArtifact['coverage']; runtimeMirrorRoots: string[] }): AnalysisWarning[] {
   const roots = builtOutputRoots(input.runtimeMirrorRoots);
   const warnings: AnalysisWarning[] = [];

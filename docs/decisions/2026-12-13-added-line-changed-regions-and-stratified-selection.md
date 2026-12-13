@@ -24,7 +24,8 @@ This is a breaking evidence change under the alpha policy (`2026-03-19-alpha-bre
   - `ts-mutate` skips `deletion` and `metadata` regions explicitly (even for multi-line expressions spanning a deletion gap) while preserving non-empty `fileRegions` so files never widen back to whole-file scope.
   - `invariants` reports `deletion-only` and `metadata-only` regions distinctly rather than warning that no mutation sites were selected.
   - `trend` includes region `kind` in `changedRegionSignatures`, so runs across the parser boundary report `changed hunk scope differs` once instead of comparing mismatched scopes.
+- **Deterministic stratified round-robin selection (`AK10695`).** When `mutations.maxSites` caps eligible sites, `selectMutationSites` groups sites into strata ordered by `(filePath asc, region startLine asc)` (or top-level enclosing functions when no diff regions exist) and selects round-robin across strata rather than truncating with `slice(0, maxSites)`. Site IDs and cache manifest keys stay byte-identical. Additive `mutationSelection.selected` (per-site `stratum`) and `mutationSelection.strata` (`{ total, sampled }`) record coverage breadth, and an `unsampled-mutation-strata` analysis warning surfaces whenever `sampled < total`.
 
 ## Verification
 
-Covered by `test/unified-diff-parse.test.mjs`, `test/changed-region-consumers.test.mjs`, `test/evidence-model.test.mjs`, `test/complex-ts-monorepo-fixture.test.mjs`, `test/invariants.test.mjs`, `test/ts-mutate.test.mjs`, and `test/packaging.test.mjs`.
+Covered by `test/unified-diff-parse.test.mjs`, `test/changed-region-consumers.test.mjs`, `test/stratified-mutation-selection.test.mjs`, `test/native-selection-targeting.test.mjs`, `test/evidence-model.test.mjs`, `test/complex-ts-monorepo-fixture.test.mjs`, `test/invariants.test.mjs`, `test/ts-mutate.test.mjs`, and `test/packaging.test.mjs`.

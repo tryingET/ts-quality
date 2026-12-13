@@ -99,6 +99,131 @@ function functionNodeRanges(sourceText, filePath) {
     visit(sourceFile);
     return ranges;
 }
+function outermostFunction(ranges, offset) {
+    return ranges
+        .filter((range) => range.start <= offset && offset < range.end)
+        .sort((left, right) => (right.end - right.start) - (left.end - left.start) || left.start - right.start)[0];
+}
+function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) {
+    const activeRegionsByFile = new Map();
+    for (const region of changedRegions) {
+        if (region.kind === 'deletion' || region.kind === 'metadata' || region.span.startLine > region.span.endLine) {
+            continue;
+        }
+        const filePath = (0, index_1.normalizePath)(region.filePath);
+        const list = activeRegionsByFile.get(filePath) ?? [];
+        list.push(region);
+        activeRegionsByFile.set(filePath, list);
+    }
+    for (const list of activeRegionsByFile.values()) {
+        list.sort((left, right) => left.span.startLine - right.span.startLine ||
+            left.span.endLine - right.span.endLine ||
+            left.hunkId.localeCompare(right.hunkId));
+    }
+    const functionRangesByFile = new Map();
+    const getFunctionRanges = (filePath) => {
+        let ranges = functionRangesByFile.get(filePath);
+        if (!ranges) {
+            ranges = functionNodeRanges(sourceTexts.get(filePath) ?? '', filePath);
+            functionRangesByFile.set(filePath, ranges);
+        }
+        return ranges;
+    };
+    const strataByLabel = new Map();
+    const stratumLabelBySiteId = new Map();
+    for (const site of matched) {
+        const fileRegions = activeRegionsByFile.get(site.filePath);
+        let label;
+        let startLine;
+        let endLine;
+        if (fileRegions && fileRegions.length > 0) {
+            const region = fileRegions.find((item) => item.span.startLine <= site.span.endLine && item.span.endLine >= site.span.startLine);
+            if (region) {
+                startLine = region.span.startLine;
+                endLine = region.span.endLine;
+                label = `${site.filePath}#region:${startLine}-${endLine}`;
+            }
+            else {
+                startLine = site.span.startLine;
+                endLine = site.span.endLine;
+                label = `${site.filePath}#region:${startLine}-${endLine}`;
+            }
+        }
+        else {
+            const topFn = outermostFunction(getFunctionRanges(site.filePath), site.startOffset);
+            if (topFn) {
+                startLine = topFn.span.startLine;
+                endLine = topFn.span.endLine;
+                label = `${site.filePath}#fn:${topFn.kind}@${startLine}-${endLine}`;
+            }
+            else {
+                startLine = 0;
+                endLine = 0;
+                label = `${site.filePath}#top-level`;
+            }
+        }
+        stratumLabelBySiteId.set(site.id, label);
+        let stratum = strataByLabel.get(label);
+        if (!stratum) {
+            stratum = { label, filePath: site.filePath, startLine, endLine, sites: [] };
+            strataByLabel.set(label, stratum);
+        }
+        stratum.sites.push(site);
+    }
+    const orderedStrata = [...strataByLabel.values()].sort((left, right) => left.filePath.localeCompare(right.filePath) ||
+        left.startLine - right.startLine ||
+        left.endLine - right.endLine ||
+        left.label.localeCompare(right.label));
+    if (maxSites === undefined || matched.length <= maxSites) {
+        return {
+            sites: matched,
+            cut: [],
+            selectedEntries: matched.map((site) => ({
+                siteId: site.id,
+                filePath: site.filePath,
+                line: site.span.startLine,
+                stratum: stratumLabelBySiteId.get(site.id) ?? `${site.filePath}#top-level`
+            })),
+            strata: { total: orderedStrata.length, sampled: orderedStrata.length }
+        };
+    }
+    const sites = [];
+    const selectedIds = new Set();
+    const sampledStrata = new Set();
+    let round = 0;
+    while (sites.length < maxSites) {
+        let pickedInRound = false;
+        for (const stratum of orderedStrata) {
+            if (sites.length >= maxSites) {
+                break;
+            }
+            const candidate = stratum.sites[round];
+            if (!candidate) {
+                continue;
+            }
+            sites.push(candidate);
+            selectedIds.add(candidate.id);
+            sampledStrata.add(stratum.label);
+            pickedInRound = true;
+        }
+        if (!pickedInRound) {
+            break;
+        }
+        round += 1;
+    }
+    const cut = matched.filter((site) => !selectedIds.has(site.id));
+    return {
+        sites,
+        cut,
+        selectedEntries: sites.map((site) => ({
+            siteId: site.id,
+            filePath: site.filePath,
+            line: site.span.startLine,
+            stratum: stratumLabelBySiteId.get(site.id) ?? `${site.filePath}#top-level`
+        })),
+        strata: { total: orderedStrata.length, sampled: sampledStrata.size }
+    };
+}
 function innermostFunction(ranges, offset) {
     return ranges
         .filter((range) => range.start <= offset && offset < range.end)
@@ -214,8 +339,9 @@ function selectMutationSites(options) {
         });
     }
     const maxSites = typeof options.maxSites === 'number' ? options.maxSites : undefined;
-    const sites = maxSites === undefined ? matched : matched.slice(0, maxSites);
-    for (const site of matched.slice(sites.length)) {
+    const stratified = stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites);
+    const sites = stratified.sites;
+    for (const site of stratified.cut) {
         exclude(site, 'budget-sites');
     }
     for (const item of resolvedTargets) {
@@ -240,6 +366,8 @@ function selectMutationSites(options) {
             counts: { discovered: discovered.length, eligible: eligible.length, selected: sites.length, excluded: excluded.length, executed: 0, cached: 0, unobserved: 0 },
             targets: resolvedTargets.map((item) => item.resolution),
             excluded,
+            selected: stratified.selectedEntries,
+            strata: stratified.strata,
             complete: false
         }
     };

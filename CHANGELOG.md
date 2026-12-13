@@ -15,6 +15,11 @@ type: "reference"
 Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md`](docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md).
 
 - Unified diff parsing (`changeSet.diffFile`) now treats **changed lines as added/modified new-side lines** rather than full `@@` hunk ranges. Unchanged context lines are excluded, pure deletions emit empty-interval `kind: "deletion"` anchors (`startLine = anchor + 1, endLine = anchor`), and rename-only/mode-only entries emit zero-line `kind: "metadata"` regions. `trend` includes region `kind` in its hunk signature, so runs across this upgrade report `changed hunk scope differs` once.
+- Budgeted mutation selection (`mutations.maxSites`) now uses deterministic stratified round-robin across `(filePath asc, region startLine asc)` (or top-level functions when no diff regions exist) instead of lexical prefix truncation (`slice(0, maxSites)`). Site IDs and cache keys stay byte-identical; post-upgrade budgeted runs may execute previously-starved later hunks on first run.
+
+### Added
+
+- `mutationSelection` in `run.json` gains additive `selected` (per-site `stratum`) and `strata: { total, sampled }`. When `maxSites` samples fewer strata than exist, `mutations preview`, `check`, `explain`, and `report` emit an `unsampled-mutation-strata` analysis warning.
 
 ### Fixed
 
