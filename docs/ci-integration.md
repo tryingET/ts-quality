@@ -154,6 +154,8 @@ jq -e '.mutationSelection.complete == true and .mutationSelection.counts.unobser
 jq -r '.mutationSelection.excluded | group_by(.reason) | map("\(.[0].reason) \(length)") | .[]' ".ts-quality/runs/$RUN_ID/run.json"
 ```
 
+For 0.9.0 and later, also compare `mutationSelection.strata.sampled` with `total`: complete execution can still omit whole groups under `maxSites`. Inspect `analysisWarnings` for `unsampled-mutation-strata` and `diff-source-mismatch`. If the diff disagrees with source, regenerate it for the checked-out bytes and run `check` with a new id. The warning itself neither moves the regions nor blocks the run.
+
 `complete` describes execution of the selection, not whether mutation evidence was measured. Inspect `verdict.mutationEvidence` in `run.json`: `measured` requires killed or surviving mutants, `missing` signals absent pressure, and `not-applicable` means the changed scope contains only deletion or metadata regions. Do not count `not-applicable` or an absent field in an older packet as measured.
 
 `complete` is false when the baseline failed, a time budget left selected sites unrun, or any selected site ended in an execution error (timeout, signal, spawn) without an assertion verdict. Excluded sites (`outside-changed-hunks`, `uncovered`, `not-targeted`, `nested-function`, `budget-sites`) were never mutation-tested; their absence from `mutations` is not evidence. Before `check`, `ts-quality mutations preview --json` shows the same selection without running anything; it never generates coverage, so with `coveredOnly` and missing LCOV it excludes every site that `check` would first make eligible by generating coverage.

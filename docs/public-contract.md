@@ -192,6 +192,12 @@ Mutation selection and execution provenance (since 0.8.0; see `docs/releases/mig
 - `ts-quality mutations preview [--json]` prints the same ledger and the sites `check` would mutate, and runs no command and writes nothing.
 - Explicit targets (`check --mutation-targets` or config `mutations.targets`) narrow, never widen, the changed scope. `check` refuses unresolved command-line targets before reserving the run id or running any command, and unresolved configured targets after coverage generation but before any witness or mutant command. Runs with different mutation selections (targets or time budget) are not trend-comparable.
 
+Changed scope and mutation breadth (since 0.9.0; see `docs/releases/migrations/v0.9.0.md`):
+
+- Unified diff bodies yield `changedRegions` with `kind` `added` (new-side lines), `deletion` (an empty interval at a gap) or `metadata` (no lines). Do not use the enclosing `hunkSpan` as changed lines. Legacy and synthetic header-only inputs need not have a kind.
+- `mutationSelection.selected[].stratum` is an opaque group label. `mutationSelection.strata` counts eligible groups (`total`) and groups with a selected site (`sampled`), not executed tests. `analysisWarnings` can flag `unsampled-mutation-strata` or `diff-source-mismatch` without changing policy.
+- `verdict.mutationEvidence` is `measured`, `missing` or `not-applicable`. With no mutation results, only a nonempty changed file set with explicit regions for every file, all deletion or metadata, qualifies for `not-applicable`. Do not infer this from an empty result list or an absent field in an old packet.
+
 Derived navigation and lineage (since 0.8.0; see `docs/releases/migrations/native-navigation.md`):
 
 - `run.json` carries additive `mutationContext` (version `1`: test command, timeout, runtime, ts-quality version, sanitized environment digest, test-file digests, one digest over all other non-hidden repository files, and dependency digests).

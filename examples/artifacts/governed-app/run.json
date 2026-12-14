@@ -549,7 +549,7 @@
     },
     "timeoutMs": 10000,
     "tool": {
-      "tsQuality": "0.8.0"
+      "tsQuality": "0.9.0"
     },
     "version": "1"
   },
@@ -795,37 +795,37 @@
         "filePath": "src/auth/token.js",
         "line": 2,
         "siteId": "sha256:386f3c89e4d0ab340adde90f9e0628e8fa2988ac6877661d9db7aa0ba1f5bb15",
-        "stratum": "src/auth/token.js#fn:function@1-3"
+        "stratum": "src/auth/token.js#fn:function@1-3:0"
       },
       {
         "filePath": "src/auth/token.js",
         "line": 8,
         "siteId": "sha256:eb06d3279d4a7dd1c71e740d66cb0d3a39842478a019f312f4fe57cfd73d7e20",
-        "stratum": "src/auth/token.js#fn:function@5-11"
+        "stratum": "src/auth/token.js#fn:function@5-11:95"
       },
       {
         "filePath": "src/auth/token.js",
         "line": 7,
         "siteId": "sha256:1dfca70ec304cd7d2e119c9a06b2fea09f848e2d74a92d8aedac81f4df7fb1b8",
-        "stratum": "src/auth/token.js#fn:function@5-11"
+        "stratum": "src/auth/token.js#fn:function@5-11:95"
       },
       {
         "filePath": "src/auth/token.js",
         "line": 8,
         "siteId": "sha256:487f38e332d7dba3ce182d5e19378721fe317f956ba1da67310040b207e1fd5d",
-        "stratum": "src/auth/token.js#fn:function@5-11"
+        "stratum": "src/auth/token.js#fn:function@5-11:95"
       },
       {
         "filePath": "src/auth/token.js",
         "line": 14,
         "siteId": "sha256:46f8dbea6c0d455cd3f36562a3027f5bbc7f344faeae171dea147fb9f6ff6086",
-        "stratum": "src/auth/token.js#fn:function@13-18"
+        "stratum": "src/auth/token.js#fn:function@13-18:272"
       },
       {
         "filePath": "src/auth/token.js",
         "line": 17,
         "siteId": "sha256:a945a6e34a159e6d7f0d79455e2a48f633358d93eb90bbc53228300390f12e5f",
-        "stratum": "src/auth/token.js#fn:function@13-18"
+        "stratum": "src/auth/token.js#fn:function@13-18:272"
       }
     ],
     "strata": {

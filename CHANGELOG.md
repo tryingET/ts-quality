@@ -10,11 +10,15 @@ type: "reference"
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
 ### Breaking Changes
+
+**Regenerate evidence:** Follow the [0.9.0 migration map](docs/releases/migrations/v0.9.0.md). Refresh the diff and run `check` with a new run id to regenerate changed regions, changed-function attribution, mutation selection and verdicts. Repeat `mutations preview` for any saved selection. Start a new trend series with the first 0.9.0 packet. Reprojecting an old report cannot update its evidence.
 
 Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md`](docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-selection.md).
 
-- Unified diff parsing (`changeSet.diffFile`) now treats **changed lines as added/modified new-side lines** rather than full `@@` hunk ranges. Unchanged context lines are excluded, pure deletions emit empty-interval `kind: "deletion"` anchors (`startLine = anchor + 1, endLine = anchor`), and rename-only/mode-only entries emit zero-line `kind: "metadata"` regions. `trend` includes region `kind` in its hunk signature, so runs across this upgrade report `changed hunk scope differs` once.
+- Unified diff parsing (`changeSet.diffFile`) now treats **changed lines as added/modified new-side lines** rather than full `@@` hunk ranges. Unchanged context lines are excluded, pure deletions emit empty-interval `kind: "deletion"` anchors (`startLine = anchor + 1, endLine = anchor`), and rename-only/mode-only entries emit zero-line `kind: "metadata"` regions. `trend` includes region `kind` in its hunk signature, so expect a one-time `changed hunk scope differs` at the upgrade when the region kinds or spans change.
 - Budgeted mutation selection (`mutations.maxSites`) now uses deterministic stratified round-robin across `(filePath asc, region startLine asc)` (or top-level functions when no diff regions exist) instead of lexical prefix truncation (`slice(0, maxSites)`). Site IDs and cache keys stay byte-identical; post-upgrade budgeted runs may execute previously-starved later hunks on first run.
 
 ### Added
@@ -26,7 +30,8 @@ Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-
 ### Fixed
 
 - Deletion-only and metadata-only changed regions no longer trigger `mutation-missing` or a missing mutation score under constitutional risk rules. `check`, `explain` and `report` show **Mutation: not applicable**, not a measured success. The additive `verdict.mutationEvidence` field distinguishes `not-applicable`, `missing` and `measured`. A single added line restores normal pressure. [Decision and compatibility](docs/decisions/2026-12-14-mutation-applicability.md).
-- `parseUnifiedDiff` now tracks hunk-body old/new line counts so mid-hunk `+++ b/...` added lines are not mistaken for file headers, `+++ /dev/null` resets the active file so deleted-file hunks are never attributed to the previous file, `-U0` `+N,0` deletions do not leak line `N`, trailing TABs on paths with spaces are trimmed, C-escaped quoted UTF-8 paths are decoded, `\ No newline at end of file` markers and CRLF line endings are handled, and `crap4ts` / `ts-mutate` / `invariants` handle deletion-only and metadata-only regions without widening to whole-file scope.
+- Capped mutation selection orders paths by UTF-16 code unit rather than host locale and separates same-line functions by source offset. Treat `stratum` as an opaque label.
+- `parseUnifiedDiff` now tracks hunk-body old/new line counts so header-like content (even `--- count;` and `+++ count;` at the start of a hunk) stays in the correct file, `+++ /dev/null` resets the active file so deleted-file hunks are never attributed to the previous file, `-U0` `+N,0` deletions do not leak line `N`, trailing TABs on paths with spaces are trimmed, C-escaped quoted UTF-8 paths are decoded, `\ No newline at end of file` markers and CRLF line endings are handled, and `crap4ts` / `ts-mutate` / `invariants` handle deletion-only and metadata-only regions without widening to whole-file scope.
 
 ## [0.8.0] - 2026-10-10
 
