@@ -74,6 +74,13 @@ test('a final line terminator is not an extra empty line, but a real blank line 
   assert.deepEqual(check(t, `${value}\n\n`, diff).warnings, []);
 });
 
+test('a stale first-body ++ expression warns at its original path and line', t => {
+  const diff = `${header}@@ -1 +1 @@\n--- count;\n+++ count;\n`;
+  const { warnings } = check(t, '++ other;\n', diff);
+  assert.deepEqual(warnings.map(w => [w.changedFile, w.evidence]), [[file, ['hunkId=hunk-0', 'newSideLine=1']]]);
+  assert.deepEqual(check(t, '++ count;\n', diff).warnings, []);
+});
+
 test('synthetic ranges, pure deletions and non-analyzed paths have no source text to check', t => {
   const diff = `${header}@@ -0,0 +20,4 @@\n@@ -1 +0,0 @@\n-// old\n+++ b/notes.md\n@@ -0,0 +1 @@\n+not source\n`;
   assert.deepEqual(evidence.parseUnifiedDiffWithText(diff).addedHunks.map(blocks => blocks[0].region.filePath), ['notes.md']);

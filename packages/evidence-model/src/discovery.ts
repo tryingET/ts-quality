@@ -296,14 +296,22 @@ export function parseUnifiedDiffWithText(diffText: string): ParsedDiff {
     }
   };
 
-  for (const line of diffText.split(/\r?\n/)) {
+  const lines = diffText.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
     if (activeHunk) {
       const isNextHeader =
         line.startsWith('diff --git ') ||
         line.startsWith('--- ') ||
         line.startsWith('+++ ') ||
         HUNK_HEADER_RE.test(line);
-      if (activeHunk.bodyLinesSeen === 0 && (isNextHeader || line === '')) {
+      // A leading --- or +++ can be a changed --/++ expression. Only split off
+      // a synthetic header-only hunk at a file header if the lines before the
+      // next @@ cannot be its complete body. Prefer a valid body when ambiguous.
+      const paired = line.startsWith('--- ') && lines[index + 1]?.startsWith('+++ ');
+      const fileBoundary = (paired || line.startsWith('+++ ')) &&
+        HUNK_HEADER_RE.test(lines[index + (paired ? 2 : 1)] ?? '') &&
+        (activeHunk.oldRemaining !== (paired ? 1 : 0) || activeHunk.newRemaining !== 1);
+      if (activeHunk.bodyLinesSeen === 0 && (fileBoundary || line === '')) {
         finishHunk(activeHunk);
         if (line === '') {
           continue;
@@ -347,10 +355,10 @@ export function parseUnifiedDiffWithText(diffText: string): ParsedDiff {
             continue;
           }
         }
-        if (activeHunk && activeHunk.oldRemaining === 0 && activeHunk.newRemaining === 0) {
-          finishHunk(activeHunk);
-        }
-        if (activeHunk || !isNextHeader) {
+        if (activeHunk) {
+          if (activeHunk.oldRemaining === 0 && activeHunk.newRemaining === 0) {
+            finishHunk(activeHunk);
+          }
           continue;
         }
       }

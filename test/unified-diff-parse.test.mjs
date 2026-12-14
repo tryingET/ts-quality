@@ -155,6 +155,44 @@ test('S1(d): added body line starting with +++ b/ inside a hunk is parsed as con
   }]);
 });
 
+test('first-body --- and +++ expressions keep U3 changes and later hunks on the original file', () => {
+  const diff = [
+    '--- a/a.ts', '+++ b/a.ts', '@@ -1,4 +1,4 @@',
+    '--- count;', '+++ count;', ' // keep', ' // keep', ' // keep',
+    '@@ -9,4 +9,4 @@', ' // keep', ' // keep', ' // keep', '-count += 1;', '+count += 2;'
+  ].join('\n');
+  const { regions, addedHunks } = evidence.parseUnifiedDiffWithText(diff);
+  assert.deepEqual(regions.map(({ filePath, span }) => [filePath, span.startLine, span.endLine]), [
+    ['a.ts', 1, 1], ['a.ts', 12, 12]
+  ]);
+  assert.deepEqual(addedHunks.map(blocks => blocks[0].lines), [['++ count;'], ['count += 2;']]);
+});
+
+test('first-body header lookalikes count as U0 replacement, insertion and deletion content', () => {
+  const diff = [
+    '--- a/a.ts', '+++ b/a.ts', '@@ -1 +1 @@', '--- count;', '+++ count;',
+    '@@ -3,0 +4 @@', '+++ total;', '@@ -6 +6,0 @@', '--- total;',
+    '@@ -9,0 +10 @@', '+++ b/lookalike.ts', '\\ No newline at end of file'
+  ].join('\n');
+  const { regions, addedHunks } = evidence.parseUnifiedDiffWithText(diff);
+  assert.deepEqual(regions.map(({ filePath, kind, span }) => [filePath, kind, span.startLine, span.endLine]), [
+    ['a.ts', 'added', 1, 1], ['a.ts', 'added', 4, 4], ['a.ts', 'deletion', 7, 6], ['a.ts', 'added', 10, 10]
+  ]);
+  assert.deepEqual(addedHunks.map(blocks => blocks[0].lines), [['++ count;'], ['++ total;'], ['++ b/lookalike.ts']]);
+});
+
+test('synthetic header-only ranges end at the next single or paired file header', () => {
+  const diff = [
+    '+++ b/a.ts', '@@ -0,0 +1,42 @@', '+++ b/b.ts', '@@ -1,3 +1,3 @@',
+    '--- a/c.ts', '+++ b/c.ts', '@@ -1 +1 @@', '-old', '+new'
+  ].join('\n');
+  const { regions, addedHunks } = evidence.parseUnifiedDiffWithText(diff);
+  assert.deepEqual(regions.map(({ filePath, span }) => [filePath, span.endLine]), [
+    ['a.ts', 42], ['b.ts', 3], ['c.ts', 1]
+  ]);
+  assert.deepEqual(addedHunks.map(blocks => blocks[0].lines), [['new']]);
+});
+
 test('S1(e): trailing TAB appended by git on paths containing spaces is trimmed', () => {
   const diff = [
     'diff --git a/src/my file.ts b/src/my file.ts',
