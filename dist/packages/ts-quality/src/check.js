@@ -291,7 +291,8 @@ function runCheck(rootDir, options) {
     });
     const analysisWarnings = [
         ...(0, analysis_1.detectBuiltOutputCoverageWarnings)({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots }),
-        ...(0, analysis_1.detectUnsampledMutationStrataWarnings)(mutationRun.selection)
+        ...(0, analysis_1.detectUnsampledMutationStrataWarnings)(mutationRun.selection),
+        ...manifest.diffWarnings
     ];
     const mutationRemediation = (0, mutation_remediation_1.buildMutationRemediation)(mutationRun.results);
     const repo = (0, index_1.buildRepositoryEntity)(rootDir, sourceFiles);

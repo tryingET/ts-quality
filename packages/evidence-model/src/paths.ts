@@ -177,3 +177,95 @@ export function normalizePath(value: string): string {
   const normalized = value.replace(/\\/g, '/').replace(/\/+/g, '/');
   return normalized.replace(/^\.\//, '').replace(/^\//, '').replace(/\/$/, '');
 }
+
+function unescapeGitQuotedPath(quoted: string): string {
+  const inner = quoted.slice(1, -1);
+  const bytes: number[] = [];
+  for (let index = 0; index < inner.length; index += 1) {
+    const ch = inner[index] as string;
+    if (ch !== '\\' || index + 1 >= inner.length) {
+      for (const byte of Buffer.from(ch, 'utf8')) {
+        bytes.push(byte);
+      }
+      continue;
+    }
+    const next = inner[index + 1] as string;
+    const octal = inner.slice(index + 1, index + 4);
+    if (/^[0-7]{3}$/.test(octal)) {
+      bytes.push(parseInt(octal, 8));
+      index += 3;
+      continue;
+    }
+    const escaped: Record<string, number> = {
+      '\\': 0x5c,
+      '"': 0x22,
+      a: 0x07,
+      b: 0x08,
+      f: 0x0c,
+      n: 0x0a,
+      r: 0x0d,
+      t: 0x09,
+      v: 0x0b
+    };
+    const mapped = escaped[next];
+    if (mapped !== undefined) {
+      bytes.push(mapped);
+    } else {
+      for (const byte of Buffer.from(next, 'utf8')) {
+        bytes.push(byte);
+      }
+    }
+    index += 1;
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+export function decodeGitDiffPath(raw: string, stripPrefix: string): string {
+  const trimmed = raw.replace(/\t+$/, '');
+  const unquoted = trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
+    ? unescapeGitQuotedPath(trimmed)
+    : trimmed;
+  const withoutPrefix = stripPrefix && unquoted.startsWith(stripPrefix)
+    ? unquoted.slice(stripPrefix.length)
+    : unquoted;
+  return normalizePath(withoutPrefix);
+}
+
+export function parseDiffGitDestination(line: string): string | undefined {
+  const rest = line.slice('diff --git '.length);
+  if (!rest) {
+    return undefined;
+  }
+  if (rest.startsWith('"')) {
+    let index = 1;
+    while (index < rest.length) {
+      if (rest[index] === '\\') {
+        index += 2;
+        continue;
+      }
+      if (rest[index] === '"') {
+        const afterFirst = rest.slice(index + 1).trimStart();
+        return afterFirst ? decodeGitDiffPath(afterFirst, 'b/') : undefined;
+      }
+      index += 1;
+    }
+    return undefined;
+  }
+  const quotedSecond = rest.indexOf(' "b/');
+  if (quotedSecond >= 0) {
+    return decodeGitDiffPath(rest.slice(quotedSecond + 1), 'b/');
+  }
+  if (rest.startsWith('a/') && rest.length >= 5) {
+    const mid = Math.floor(rest.length / 2);
+    if (
+      rest.length % 2 === 1 &&
+      rest[mid] === ' ' &&
+      rest.slice(mid + 1, mid + 3) === 'b/' &&
+      rest.slice(2, mid) === rest.slice(mid + 3)
+    ) {
+      return decodeGitDiffPath(rest.slice(mid + 1), 'b/');
+    }
+  }
+  const split = rest.lastIndexOf(' b/');
+  return split >= 0 ? decodeGitDiffPath(rest.slice(split + 1), 'b/') : undefined;
+}

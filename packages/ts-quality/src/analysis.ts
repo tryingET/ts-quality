@@ -14,6 +14,7 @@ import {
   type FileEntity,
   matchPattern,
   normalizePath,
+  type ParsedDiff,
   nowIso,
   resolvePackageName,
   resolveRepoLocalPath,
@@ -23,7 +24,7 @@ import {
 } from '../../evidence-model/src/index';
 import { analyzeCrap, parseLcov } from '../../crap4ts/src/index';
 import { collectExecutionWitnessPlanSummary } from '../../invariants/src/index';
-import { loadChangedRegions, loadContext, loadInvariants } from './config';
+import { loadChangeDiff, loadContext, loadInvariants } from './config';
 import {
   ExecutionWitnessRefreshResult,
   ExecutionWitnessRefreshSkipped,
@@ -63,6 +64,7 @@ export interface AnalysisManifest {
   sourceFiles: string[];
   changedFiles: string[];
   changedRegions: RunArtifact['changedRegions'];
+  diffWarnings: AnalysisWarning[];
   coveragePath: string;
   coverage: RunArtifact['coverage'];
   coverageGeneration?: CoverageGenerationRecord | undefined;
@@ -154,10 +156,48 @@ function readCoverageWithOptionalGeneration(rootDir: string, input: { coveragePa
     coverageGeneration
   };
 }
+/** Compare only analyzed files, in patch order. Keep the original regions even on a mismatch. */
+function diffSourceWarnings(rootDir: string, sourceFiles: string[], hunks: ParsedDiff['addedHunks']): AnalysisWarning[] {
+  const warnings: AnalysisWarning[] = [];
+  const sources = new Set(sourceFiles);
+  const cache = new Map<string, string[]>();
+  for (const blocks of hunks) {
+    for (const { region, lines } of blocks) {
+      const { filePath, hunkId, span } = region;
+      if (!sources.has(filePath)) {
+        break;
+      }
+      let source = cache.get(filePath);
+      if (!source) {
+        const { absolutePath } = resolveRepoLocalPath(rootDir, filePath, { kind: 'diff source' });
+        source = fs.readFileSync(absolutePath, 'utf8').split(/\r?\n/);
+        // A final line terminator does not create another addressable empty line.
+        if (source.at(-1) === '') {
+          source.pop();
+        }
+        cache.set(filePath, source);
+      }
+      const offset = lines.findIndex((text, index) => source[span.startLine - 1 + index] !== text);
+      if (offset >= 0) {
+        const line = span.startLine + offset;
+        warnings.push({
+          code: 'diff-source-mismatch',
+          message: `${filePath} ${hunkId}: added text does not match analyzed source at line ${line}.`,
+          changedFile: filePath,
+          evidence: [`hunkId=${hunkId}`, `newSideLine=${line}`],
+          hint: 'Regenerate changeSet.diffFile against the analyzed worktree using a single base.'
+        });
+        break;
+      }
+    }
+  }
+  return warnings;
+}
+
 export function buildAnalysisManifest(rootDir: string, options?: { changedFiles?: string[]; configPath?: string; generateCoverage?: boolean; observedAt?: string }): AnalysisManifest {
   const loaded = loadContext(rootDir, options?.configPath);
   const sourceFiles = sourceFilesExcludingTests(rootDir, loaded.config.sourcePatterns, loaded.config.testPatterns ?? [...DEFAULT_TEST_PATTERNS]);
-  const changedRegions = loaded.config.changeSet.diffFile ? loadChangedRegions(rootDir, loaded.config.changeSet.diffFile) : [];
+  const { regions: changedRegions, addedHunks } = loadChangeDiff(rootDir, loaded.config.changeSet.diffFile);
   const configuredChangedFiles = loaded.config.changeSet.files ?? [];
   const baseChangedFiles = options?.changedFiles
     ? options.changedFiles.map((item) => resolveChangedFileOverride(rootDir, item))
@@ -180,6 +220,7 @@ export function buildAnalysisManifest(rootDir: string, options?: { changedFiles?
     sourceFiles,
     changedFiles,
     changedRegions,
+    diffWarnings: diffSourceWarnings(rootDir, sourceFiles, addedHunks),
     coveragePath,
     coverage: coverageResult.coverage,
     ...(coverageResult.coverageGeneration ? { coverageGeneration: coverageResult.coverageGeneration } : {}),

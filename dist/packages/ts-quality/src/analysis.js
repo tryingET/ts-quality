@@ -133,10 +133,47 @@ function readCoverageWithOptionalGeneration(rootDir, input) {
         coverageGeneration
     };
 }
+/** Compare only analyzed files, in patch order. Keep the original regions even on a mismatch. */
+function diffSourceWarnings(rootDir, sourceFiles, hunks) {
+    const warnings = [];
+    const sources = new Set(sourceFiles);
+    const cache = new Map();
+    for (const blocks of hunks) {
+        for (const { region, lines } of blocks) {
+            const { filePath, hunkId, span } = region;
+            if (!sources.has(filePath)) {
+                break;
+            }
+            let source = cache.get(filePath);
+            if (!source) {
+                const { absolutePath } = (0, index_1.resolveRepoLocalPath)(rootDir, filePath, { kind: 'diff source' });
+                source = fs_1.default.readFileSync(absolutePath, 'utf8').split(/\r?\n/);
+                // A final line terminator does not create another addressable empty line.
+                if (source.at(-1) === '') {
+                    source.pop();
+                }
+                cache.set(filePath, source);
+            }
+            const offset = lines.findIndex((text, index) => source[span.startLine - 1 + index] !== text);
+            if (offset >= 0) {
+                const line = span.startLine + offset;
+                warnings.push({
+                    code: 'diff-source-mismatch',
+                    message: `${filePath} ${hunkId}: added text does not match analyzed source at line ${line}.`,
+                    changedFile: filePath,
+                    evidence: [`hunkId=${hunkId}`, `newSideLine=${line}`],
+                    hint: 'Regenerate changeSet.diffFile against the analyzed worktree using a single base.'
+                });
+                break;
+            }
+        }
+    }
+    return warnings;
+}
 function buildAnalysisManifest(rootDir, options) {
     const loaded = (0, config_1.loadContext)(rootDir, options?.configPath);
     const sourceFiles = sourceFilesExcludingTests(rootDir, loaded.config.sourcePatterns, loaded.config.testPatterns ?? [...index_1.DEFAULT_TEST_PATTERNS]);
-    const changedRegions = loaded.config.changeSet.diffFile ? (0, config_1.loadChangedRegions)(rootDir, loaded.config.changeSet.diffFile) : [];
+    const { regions: changedRegions, addedHunks } = (0, config_1.loadChangeDiff)(rootDir, loaded.config.changeSet.diffFile);
     const configuredChangedFiles = loaded.config.changeSet.files ?? [];
     const baseChangedFiles = options?.changedFiles
         ? options.changedFiles.map((item) => resolveChangedFileOverride(rootDir, item))
@@ -159,6 +196,7 @@ function buildAnalysisManifest(rootDir, options) {
         sourceFiles,
         changedFiles,
         changedRegions,
+        diffWarnings: diffSourceWarnings(rootDir, sourceFiles, addedHunks),
         coveragePath,
         coverage: coverageResult.coverage,
         ...(coverageResult.coverageGeneration ? { coverageGeneration: coverageResult.coverageGeneration } : {}),

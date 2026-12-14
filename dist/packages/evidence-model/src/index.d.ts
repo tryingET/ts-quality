@@ -2,8 +2,8 @@
  * Public API of the evidence-model package. Implementation lives in the sibling modules; this file only re-exports
  * them, so the exported names and types are the package contract.
  */
-export type { CoverageResolution } from './discovery';
-export { DEFAULT_SOURCE_PATTERNS, DEFAULT_TEST_PATTERNS, buildRepositoryEntity, changedFileSet, collectSourceFiles, findCoverageEvidence, globToRegExp, inferPackages, isFindingWaived, isWaiverActive, listFiles, loadOptionalJsonArray, matchPattern, matchesAny, matchesDiscoveryPattern, parseUnifiedDiff, repoDigest, resolveCoverageEvidence, resolvePackageName, spanOverlaps, summarizeMutationScore } from './discovery';
+export type { CoverageResolution, ParsedDiff } from './discovery';
+export { DEFAULT_SOURCE_PATTERNS, DEFAULT_TEST_PATTERNS, buildRepositoryEntity, changedFileSet, collectSourceFiles, findCoverageEvidence, globToRegExp, inferPackages, isFindingWaived, isWaiverActive, listFiles, loadOptionalJsonArray, matchPattern, matchesAny, matchesDiscoveryPattern, parseUnifiedDiff, parseUnifiedDiffWithText, repoDigest, resolveCoverageEvidence, resolvePackageName, spanOverlaps, summarizeMutationScore } from './discovery';
 export { compilerOptionsForRepoFile, normalizePath, resolveRepoImport, resolveRepoLocalPath, runtimeMirrorCandidates } from './paths';
 export type { RunPacketPublication, StagedRunArtifact } from './run-store';
 export { IncompleteRunPacketError, injectTestFault, listRunIds, loadRun, publishRunArtifact, readLatestRun, reserveRunId, stageRunArtifact, writeRunArtifact } from './run-store';

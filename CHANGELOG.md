@@ -19,6 +19,8 @@ Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-
 
 ### Added
 
+- `check` now reports `diff-source-mismatch` in `analysisWarnings` when added lines in `changeSet.diffFile` disagree with the analyzed source. The warning identifies the file, hunk and first mismatching new-side line. It does not change policy or relocate changed regions.
+
 - `mutationSelection` in `run.json` gains additive `selected` (per-site `stratum`) and `strata: { total, sampled }`. When `maxSites` samples fewer strata than exist, `mutations preview`, `check`, `explain`, and `report` emit an `unsampled-mutation-strata` analysis warning.
 
 ### Fixed

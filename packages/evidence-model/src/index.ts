@@ -3,7 +3,7 @@
  * them, so the exported names and types are the package contract.
  */
 
-export type { CoverageResolution } from './discovery';
+export type { CoverageResolution, ParsedDiff } from './discovery';
 export {
   DEFAULT_SOURCE_PATTERNS,
   DEFAULT_TEST_PATTERNS,
@@ -21,6 +21,7 @@ export {
   matchesAny,
   matchesDiscoveryPattern,
   parseUnifiedDiff,
+  parseUnifiedDiffWithText,
   repoDigest,
   resolveCoverageEvidence,
   resolvePackageName,

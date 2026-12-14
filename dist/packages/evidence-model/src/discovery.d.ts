@@ -31,7 +31,16 @@ export declare function buildRepositoryEntity(rootDir: string, filePaths: string
 export declare function loadOptionalJsonArray<T>(filePath: string): T[];
 export declare function isWaiverActive(waiver: Waiver, nowIso: string): boolean;
 export declare function isFindingWaived(finding: PolicyFinding, waivers: Waiver[], nowIso: string): Waiver | undefined;
+/** Transient diff body, grouped by @@ hunk. Never serialize source text as a ChangedRegion. */
+export interface ParsedDiff {
+    regions: ChangedRegion[];
+    addedHunks: {
+        region: ChangedRegion;
+        lines: string[];
+    }[][];
+}
 export declare function parseUnifiedDiff(diffText: string): ChangedRegion[];
+export declare function parseUnifiedDiffWithText(diffText: string): ParsedDiff;
 export declare function summarizeMutationScore(results: MutationResult[]): {
     killed: number;
     survived: number;

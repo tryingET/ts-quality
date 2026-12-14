@@ -9,6 +9,7 @@ export interface AnalysisManifest {
     sourceFiles: string[];
     changedFiles: string[];
     changedRegions: RunArtifact['changedRegions'];
+    diffWarnings: AnalysisWarning[];
     coveragePath: string;
     coverage: RunArtifact['coverage'];
     coverageGeneration?: CoverageGenerationRecord | undefined;

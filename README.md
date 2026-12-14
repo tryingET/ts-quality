@@ -322,6 +322,7 @@ Authorization artifacts written by `ts-quality authorize` add an additive `evide
 A strong `ts-quality` result depends on explicit inputs, not hidden inference:
 
 - **Explicit changed scope** — provide CLI `--changed <a,b,c>`, `changeSet.files`, or a `changeSet.diffFile` with at least one changed hunk. `check` fails closed when no changed scope is supplied instead of silently widening to the whole repo.
+- **Stale diffs** — `diff-source-mismatch` means a `+` line in `changeSet.diffFile` differs from the analyzed file at that line number. Regenerate one diff from the intended base to the current worktree rather than concatenating committed and uncommitted diffs. The warning does not change scope or the verdict.
 - **Coverage evidence** — provide `coverage/lcov.info`, or configure `coverage.generateCommand` to create it when missing, so CRAP and covered-only mutation selection are grounded in executed code. Before running that command, `check` creates the parent directory for `coverage.lcovPath`; generation is fail-closed and recorded as additive run and sidecar receipts.
 - **Green mutation baseline** — `mutations.testCommand` must pass before mutation results are trusted. A broken baseline blocks mutation scoring instead of pretending every failing run killed a mutant.
 - **Executable tests** — `mutations.testCommand` must actually fail when behavior changes, or mutants will survive and confidence will drop. The command must contain at least one executable argument.

@@ -1,4 +1,4 @@
-import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, parseUnifiedDiff } from '../../evidence-model/src/index';
+import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, type ParsedDiff } from '../../evidence-model/src/index';
 export interface TsQualityConfig {
     version?: string;
     sourcePatterns?: string[];
@@ -52,4 +52,5 @@ export declare function loadAgents(rootDir: string, relativePath: string): Agent
 export declare function loadWaivers(rootDir: string, relativePath: string): Waiver[];
 export declare function loadApprovals(rootDir: string, relativePath: string): Approval[];
 export declare function loadOverrides(rootDir: string, relativePath: string): OverrideRecord[];
-export declare function loadChangedRegions(rootDir: string, diffFileRelative: string): ReturnType<typeof parseUnifiedDiff>;
+export declare function loadChangedRegions(rootDir: string, diffFileRelative: string): ParsedDiff['regions'];
+export declare function loadChangeDiff(rootDir: string, diffFileRelative: string | undefined): ParsedDiff;

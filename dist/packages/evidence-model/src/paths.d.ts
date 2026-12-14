@@ -11,3 +11,5 @@ export declare function compilerOptionsForRepoFile(rootDir: string, filePath: st
 export declare function resolveRepoImport(rootDir: string, importerPath: string, specifier: string): string | undefined;
 export declare function runtimeMirrorCandidates(sourcePath: string, mirrorRoots?: string[]): string[];
 export declare function normalizePath(value: string): string;
+export declare function decodeGitDiffPath(raw: string, stripPrefix: string): string;
+export declare function parseDiffGitDestination(line: string): string | undefined;

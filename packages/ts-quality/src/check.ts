@@ -350,7 +350,8 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
   });
   const analysisWarnings = [
     ...detectBuiltOutputCoverageWarnings({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots }),
-    ...detectUnsampledMutationStrataWarnings(mutationRun.selection)
+    ...detectUnsampledMutationStrataWarnings(mutationRun.selection),
+    ...manifest.diffWarnings
   ];
   const mutationRemediation = buildMutationRemediation(mutationRun.results);
 

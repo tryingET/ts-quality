@@ -13,6 +13,7 @@ exports.loadWaivers = loadWaivers;
 exports.loadApprovals = loadApprovals;
 exports.loadOverrides = loadOverrides;
 exports.loadChangedRegions = loadChangedRegions;
+exports.loadChangeDiff = loadChangeDiff;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const typescript_1 = __importDefault(require("typescript"));
@@ -409,13 +410,16 @@ function loadOverrides(rootDir, relativePath) {
     return loadOptionalRepoModule(rootDir, relativePath, 'overrides path');
 }
 function loadChangedRegions(rootDir, diffFileRelative) {
+    return loadChangeDiff(rootDir, diffFileRelative).regions;
+}
+function loadChangeDiff(rootDir, diffFileRelative) {
     if (!diffFileRelative) {
-        return [];
+        return { regions: [], addedHunks: [] };
     }
     const filePath = (0, index_2.resolveRepoLocalPath)(rootDir, diffFileRelative, { allowMissing: true, kind: 'diff file' }).absolutePath;
     if (!fs_1.default.existsSync(filePath)) {
-        return [];
+        return { regions: [], addedHunks: [] };
     }
-    return (0, index_2.parseUnifiedDiff)(fs_1.default.readFileSync(filePath, 'utf8'));
+    return (0, index_2.parseUnifiedDiffWithText)(fs_1.default.readFileSync(filePath, 'utf8'));
 }
 //# sourceMappingURL=config.js.map

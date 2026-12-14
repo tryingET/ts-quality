@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { parseMutationTarget } from '../../ts-mutate/src/index';
-import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, DEFAULT_SOURCE_PATTERNS, DEFAULT_TEST_PATTERNS, parseUnifiedDiff, readJson, resolveRepoLocalPath } from '../../evidence-model/src/index';
+import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, DEFAULT_SOURCE_PATTERNS, DEFAULT_TEST_PATTERNS, type ParsedDiff, parseUnifiedDiffWithText, readJson, resolveRepoLocalPath } from '../../evidence-model/src/index';
 
 export interface TsQualityConfig {
   version?: string;
@@ -472,13 +472,17 @@ export function loadOverrides(rootDir: string, relativePath: string): OverrideRe
   return loadOptionalRepoModule<OverrideRecord>(rootDir, relativePath, 'overrides path');
 }
 
-export function loadChangedRegions(rootDir: string, diffFileRelative: string): ReturnType<typeof parseUnifiedDiff> {
+export function loadChangedRegions(rootDir: string, diffFileRelative: string): ParsedDiff['regions'] {
+  return loadChangeDiff(rootDir, diffFileRelative).regions;
+}
+
+export function loadChangeDiff(rootDir: string, diffFileRelative: string | undefined): ParsedDiff {
   if (!diffFileRelative) {
-    return [];
+    return { regions: [], addedHunks: [] };
   }
   const filePath = resolveRepoLocalPath(rootDir, diffFileRelative, { allowMissing: true, kind: 'diff file' }).absolutePath;
   if (!fs.existsSync(filePath)) {
-    return [];
+    return { regions: [], addedHunks: [] };
   }
-  return parseUnifiedDiff(fs.readFileSync(filePath, 'utf8'));
+  return parseUnifiedDiffWithText(fs.readFileSync(filePath, 'utf8'));
 }

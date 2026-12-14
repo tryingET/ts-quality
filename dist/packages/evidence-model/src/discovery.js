@@ -20,6 +20,7 @@ exports.loadOptionalJsonArray = loadOptionalJsonArray;
 exports.isWaiverActive = isWaiverActive;
 exports.isFindingWaived = isFindingWaived;
 exports.parseUnifiedDiff = parseUnifiedDiff;
+exports.parseUnifiedDiffWithText = parseUnifiedDiffWithText;
 exports.summarizeMutationScore = summarizeMutationScore;
 exports.changedFileSet = changedFileSet;
 exports.spanOverlaps = spanOverlaps;
@@ -200,96 +201,12 @@ function isFindingWaived(finding, waivers, nowIso) {
     return waivers.find((waiver) => waiver.ruleId === (finding.ruleId ?? finding.code) && isWaiverActive(waiver, nowIso) && finding.scope.every((scope) => waiver.scope.some((item) => matchPattern(item, scope) || item === scope)));
 }
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-function unescapeGitQuotedPath(quoted) {
-    const inner = quoted.slice(1, -1);
-    const bytes = [];
-    for (let index = 0; index < inner.length; index += 1) {
-        const ch = inner[index];
-        if (ch !== '\\' || index + 1 >= inner.length) {
-            for (const byte of Buffer.from(ch, 'utf8')) {
-                bytes.push(byte);
-            }
-            continue;
-        }
-        const next = inner[index + 1];
-        const octal = inner.slice(index + 1, index + 4);
-        if (/^[0-7]{3}$/.test(octal)) {
-            bytes.push(parseInt(octal, 8));
-            index += 3;
-            continue;
-        }
-        const escaped = {
-            '\\': 0x5c,
-            '"': 0x22,
-            a: 0x07,
-            b: 0x08,
-            f: 0x0c,
-            n: 0x0a,
-            r: 0x0d,
-            t: 0x09,
-            v: 0x0b
-        };
-        const mapped = escaped[next];
-        if (mapped !== undefined) {
-            bytes.push(mapped);
-        }
-        else {
-            for (const byte of Buffer.from(next, 'utf8')) {
-                bytes.push(byte);
-            }
-        }
-        index += 1;
-    }
-    return Buffer.from(bytes).toString('utf8');
-}
-function decodeGitDiffPath(raw, stripPrefix) {
-    const trimmed = raw.replace(/\t+$/, '');
-    const unquoted = trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
-        ? unescapeGitQuotedPath(trimmed)
-        : trimmed;
-    const withoutPrefix = stripPrefix && unquoted.startsWith(stripPrefix)
-        ? unquoted.slice(stripPrefix.length)
-        : unquoted;
-    return (0, paths_1.normalizePath)(withoutPrefix);
-}
-function parseDiffGitDestination(line) {
-    const rest = line.slice('diff --git '.length);
-    if (!rest) {
-        return undefined;
-    }
-    if (rest.startsWith('"')) {
-        let index = 1;
-        while (index < rest.length) {
-            if (rest[index] === '\\') {
-                index += 2;
-                continue;
-            }
-            if (rest[index] === '"') {
-                const afterFirst = rest.slice(index + 1).trimStart();
-                return afterFirst ? decodeGitDiffPath(afterFirst, 'b/') : undefined;
-            }
-            index += 1;
-        }
-        return undefined;
-    }
-    const quotedSecond = rest.indexOf(' "b/');
-    if (quotedSecond >= 0) {
-        return decodeGitDiffPath(rest.slice(quotedSecond + 1), 'b/');
-    }
-    if (rest.startsWith('a/') && rest.length >= 5) {
-        const mid = Math.floor(rest.length / 2);
-        if (rest.length % 2 === 1 &&
-            rest[mid] === ' ' &&
-            rest.slice(mid + 1, mid + 3) === 'b/' &&
-            rest.slice(2, mid) === rest.slice(mid + 3)) {
-            return decodeGitDiffPath(rest.slice(mid + 1), 'b/');
-        }
-    }
-    const split = rest.lastIndexOf(' b/');
-    return split >= 0 ? decodeGitDiffPath(rest.slice(split + 1), 'b/') : undefined;
-}
 function parseUnifiedDiff(diffText) {
+    return parseUnifiedDiffWithText(diffText).regions;
+}
+function parseUnifiedDiffWithText(diffText) {
     const regions = [];
+    const addedHunks = [];
     let counter = 0;
     let currentFile;
     let fileEmittedHunk = false;
@@ -307,9 +224,11 @@ function parseUnifiedDiff(diffText) {
             region.hunkSpan = hunkSpan;
         }
         regions.push(region);
+        return region;
     };
     const flushOpenBlock = (hunk) => {
         if (!hunk.filePath) {
+            hunk.addedLines = [];
             hunk.addedStart = undefined;
             hunk.addedEnd = undefined;
             hunk.hasAddedInChangeBlock = false;
@@ -317,7 +236,9 @@ function parseUnifiedDiff(diffText) {
             return;
         }
         if (hunk.addedStart !== undefined && hunk.addedEnd !== undefined) {
-            pushRegion(hunk.filePath, 'added', { startLine: hunk.addedStart, endLine: hunk.addedEnd }, hunk.hunkSpan);
+            const region = pushRegion(hunk.filePath, 'added', { startLine: hunk.addedStart, endLine: hunk.addedEnd }, hunk.hunkSpan);
+            hunk.addedBlocks.push({ region, lines: hunk.addedLines });
+            hunk.addedLines = [];
         }
         else if (!hunk.hasAddedInChangeBlock && hunk.pendingDeletionAnchor !== undefined) {
             const anchor = hunk.pendingDeletionAnchor;
@@ -337,6 +258,9 @@ function parseUnifiedDiff(diffText) {
             }
             else {
                 flushOpenBlock(hunk);
+                if (hunk.addedBlocks.length > 0) {
+                    addedHunks.push(hunk.addedBlocks);
+                }
             }
         }
         activeHunk = undefined;
@@ -371,6 +295,7 @@ function parseUnifiedDiff(diffText) {
                         activeHunk.addedStart = activeHunk.newLine;
                     }
                     activeHunk.addedEnd = activeHunk.newLine;
+                    activeHunk.addedLines.push(line.slice(1));
                     activeHunk.newLine += 1;
                     activeHunk.newRemaining -= 1;
                 }
@@ -407,7 +332,7 @@ function parseUnifiedDiff(diffText) {
         }
         if (line.startsWith('diff --git ')) {
             flushMetadataIfNeeded();
-            currentFile = parseDiffGitDestination(line);
+            currentFile = (0, paths_1.parseDiffGitDestination)(line);
             fileEmittedHunk = false;
             fileIsDeleted = false;
             fileHasMetadataChange = false;
@@ -420,7 +345,7 @@ function parseUnifiedDiff(diffText) {
         }
         if (line.startsWith('rename to ')) {
             fileHasMetadataChange = true;
-            currentFile = decodeGitDiffPath(line.slice('rename to '.length), '');
+            currentFile = (0, paths_1.decodeGitDiffPath)(line.slice('rename to '.length), '');
             continue;
         }
         if (line.startsWith('new mode ') || line.startsWith('old mode ')) {
@@ -435,7 +360,7 @@ function parseUnifiedDiff(diffText) {
             }
             else {
                 fileIsDeleted = false;
-                currentFile = decodeGitDiffPath(rawTarget, 'b/');
+                currentFile = (0, paths_1.decodeGitDiffPath)(rawTarget, 'b/');
             }
             continue;
         }
@@ -457,6 +382,8 @@ function parseUnifiedDiff(diffText) {
                 bodyLinesSeen: 0,
                 sawPlus: false,
                 sawMinus: false,
+                addedLines: [],
+                addedBlocks: [],
                 addedStart: undefined,
                 addedEnd: undefined,
                 hasAddedInChangeBlock: false,
@@ -471,7 +398,7 @@ function parseUnifiedDiff(diffText) {
         finishHunk(activeHunk);
     }
     flushMetadataIfNeeded();
-    return regions;
+    return { regions, addedHunks };
 }
 function summarizeMutationScore(results) {
     const killed = results.filter((result) => result.status === 'killed').length;
