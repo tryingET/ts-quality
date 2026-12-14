@@ -1,4 +1,4 @@
 export type { PolicyConfig, PolicyInput } from './evaluate';
-export { defaultPolicy, evaluatePolicy } from './evaluate';
+export { defaultPolicy, evaluatePolicy, isDeletionOrMetadataOnly } from './evaluate';
 export { findFirstRiskyInvariantClaim, renderConciseInvariantProvenance } from './invariant-evidence';
-export { renderExplainText, renderMarkdownReport, renderPrSummary } from './reports';
+export { MUTATION_NOT_APPLICABLE, renderExplainText, renderMarkdownReport, renderPrSummary } from './reports';

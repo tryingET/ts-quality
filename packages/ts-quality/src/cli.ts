@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from 'path';
+import { renderClosureSummaryLines } from './render-text';
 import { renderSafeText, stableStringify } from '../../evidence-model/src/index';
 import {
   adoptFromRun,
@@ -174,9 +175,7 @@ function main(): void {
     const witnessSummary = result.run.executionWitnesses
       ? `Execution witnesses: auto-ran ${result.run.executionWitnesses.autoRan.length}, skipped ${result.run.executionWitnesses.skipped.length}\n`
       : '';
-    const closureSummary = result.run.nextEvidenceAction
-      ? `Evidence closure: ${result.run.nextEvidenceAction.primaryAction.title}\n${typeof result.run.nextEvidenceAction.primaryAction.expectedConfidenceLift === 'number' ? `Expected confidence lift: +${result.run.nextEvidenceAction.primaryAction.expectedConfidenceLift}\n` : ''}${result.run.nextEvidenceAction.primaryAction.suggestedEditFiles.length > 0 ? `Suggested edit files: ${result.run.nextEvidenceAction.primaryAction.suggestedEditFiles.join(', ')}\n` : ''}Coverage basis: ${result.run.nextEvidenceAction.evidenceBasis.coverage.fileCount} file(s)${typeof result.run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct === 'number' ? `, changed-function min ${result.run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct}%` : typeof result.run.nextEvidenceAction.evidenceBasis.coverage.minPct === 'number' ? `, min ${result.run.nextEvidenceAction.evidenceBasis.coverage.minPct}%` : ''}, changed functions under80 ${result.run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionsUnder80}\nMutation basis: ${result.run.nextEvidenceAction.evidenceBasis.mutation.killed} killed / ${result.run.nextEvidenceAction.evidenceBasis.mutation.sites} site(s), ${result.run.nextEvidenceAction.evidenceBasis.mutation.survived} survived, ${result.run.nextEvidenceAction.evidenceBasis.mutation.errors} error(s)\n`
-      : '';
+    const closureSummary = renderClosureSummaryLines(result.run).map((line) => `${line}\n`).join('');
     const strataWarningSummary = (result.run.analysisWarnings ?? [])
       .filter((warning) => warning.code === 'unsampled-mutation-strata')
       .map((warning) => `Analysis warning: ${warning.message}\n`)

@@ -30,13 +30,13 @@ import {
 } from '../../ts-mutate/src/index';
 import { evaluateInvariants } from '../../invariants/src/index';
 import {
-  evaluatePolicy,
-  type PolicyInput,
+  isDeletionOrMetadataOnly,
+  MUTATION_NOT_APPLICABLE,
   renderExplainText,
   renderMarkdownReport,
   renderPrSummary
 } from '../../policy-engine/src/index';
-import { evaluateGovernance, generateGovernancePlan } from '../../governance/src/index';
+import { generateGovernancePlan } from '../../governance/src/index';
 import {
   loadAgents,
   loadApprovals,
@@ -68,7 +68,7 @@ import {
   renderNextEvidenceActionText,
   renderPlanArtifactText
 } from './render-text';
-import { buildControlPlaneSnapshot, buildReportJsonArtifact, digestOrMissing, policyConfigFromLoadedContext } from './run-context';
+import { buildControlPlaneSnapshot, buildReportJsonArtifact, digestOrMissing, evaluateRunPolicy } from './run-context';
 import { latestComparableRunOrUndefined } from './trend';
 import { renderExecutionWitnessSummaryText } from './witness-commands';
 
@@ -181,11 +181,13 @@ export function renderMutationPreview(rootDir: string, options?: { changedFiles?
   const targets = mutationTargetsFor(manifest.loaded, options?.mutationTargets);
   const selection = previewMutationSelection(rootDir, manifest, crapReport.hotspots, targets);
   const testCommand = manifest.loaded.config.mutations.testCommand;
+  const notApplicable = isDeletionOrMetadataOnly(manifest);
   if (options?.json) {
     const stratumBySiteId = new Map((selection.ledger.selected ?? []).map((item) => [item.siteId, item.stratum]));
     return `${stableStringify({
       version: '1',
       kind: 'mutation-preview',
+      ...(notApplicable ? { mutationEvidence: 'not-applicable' } : {}),
       executed: false,
       changedFiles: manifest.changedFiles,
       coverageLcovPath: manifest.coveragePath,
@@ -213,6 +215,7 @@ export function renderMutationPreview(rootDir: string, options?: { changedFiles?
   const lines = [
     'Mutation preview (inert: no command ran and nothing was written)',
     `Changed scope: ${manifest.changedFiles.length} file(s)`,
+    ...(notApplicable ? [MUTATION_NOT_APPLICABLE] : []),
     `Coverage: ${manifest.coverage.length > 0 ? `${manifest.coverage.length} LCOV record(s) from ${manifest.coveragePath}` : `no LCOV at ${manifest.coveragePath} (preview never generates coverage)`}`,
     `Sites: discovered ${counts.discovered}, eligible ${counts.eligible}, selected ${counts.selected}, excluded ${counts.excluded}`,
     ...(strata ? [`Strata: sampled ${strata.sampled} / ${strata.total}`] : []),
@@ -333,48 +336,18 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
   const verifiedAttestations = loadVerifiedAttestations(rootDir, loaded.config.attestationsDir, loaded.config.trustedKeysDir);
   const runAttestations = verifiedAttestations.attestations.filter((attestation) => attestationAppliesToRun(attestation, runId));
 
-  const preliminaryInput: PolicyInput = {
-    nowIso: nowIso(),
-    policy: policyConfigFromLoadedContext(loaded),
-    changedComplexity: crapReport.hotspots.filter((item) => item.changed),
-    mutations: mutationRun.results,
-    mutationBaseline: mutationRun.baseline,
-    behaviorClaims: claims,
-    governance: [],
-    waivers
-  };
-  if (previousRun) {
-    preliminaryInput.previousRun = previousRun;
-  }
-  const preliminary = evaluatePolicy(preliminaryInput);
-
-  const governance = evaluateGovernance({
-    rootDir,
-    constitution,
+  const evidence = {
+    runId,
     changedFiles,
     changedRegions,
-    approvals,
-    runId,
-    attestationsClaims: runAttestations.flatMap((item) => item.claims),
-    run: {
-      complexity: crapReport.hotspots,
-      mutations: mutationRun.results,
-      verdict: preliminary.verdict
-    }
-  });
-
-  const evaluatedInput: PolicyInput = {
-    nowIso: nowIso(),
-    policy: policyConfigFromLoadedContext(loaded),
-    changedComplexity: crapReport.hotspots.filter((item) => item.changed),
+    complexity: crapReport.hotspots,
     mutations: mutationRun.results,
     mutationBaseline: mutationRun.baseline,
-    behaviorClaims: claims,
-    governance,
-    waivers,
-    ...(previousRun ? { previousRun } : {})
+    behaviorClaims: claims
   };
-  const evaluated = evaluatePolicy(evaluatedInput);
+  const { governance, verdict, trend } = evaluateRunPolicy(rootDir, evidence, {
+    policy: controlPlane.policy, waivers, constitution, approvals, runAttestations, previousRun
+  });
   const analysisWarnings = [
     ...detectBuiltOutputCoverageWarnings({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots }),
     ...detectUnsampledMutationStrataWarnings(mutationRun.selection)
@@ -395,12 +368,10 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
   });
   const run: RunArtifact = {
     version: '0.2.0',
-    runId,
+    ...evidence,
     createdAt,
     repo,
-    changedFiles,
     changedFileDigests,
-    changedRegions,
     analysis,
     controlPlane,
     ...(executionWitnessSummary.autoRan.length > 0 || executionWitnessSummary.skipped.length > 0 ? { executionWitnesses: executionWitnessSummary } : {}),
@@ -410,23 +381,19 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
     files: fileEntities(rootDir, sourceFiles),
     symbols: symbolEntities(crapReport.hotspots),
     coverage,
-    complexity: crapReport.hotspots,
     mutationSites: mutationRun.sites,
-    mutations: mutationRun.results,
-    mutationBaseline: mutationRun.baseline,
     mutationSelection: mutationRun.selection,
     mutationContext: buildMutationExecutionContext(rootDir, loaded),
     invariants,
-    behaviorClaims: claims,
     governance,
     attestations: runAttestations,
     approvals,
     overrides,
-    verdict: evaluated.verdict
+    verdict
   };
   run.nextEvidenceAction = buildNextEvidenceAction(run);
-  if (evaluated.trend) {
-    run.trend = evaluated.trend;
+  if (trend) {
+    run.trend = trend;
   }
 
   // Every check-time file is written into a hidden staging directory and published with one rename at the end,

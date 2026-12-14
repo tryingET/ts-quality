@@ -17,7 +17,7 @@ import {
   resolveRepoLocalPath,
   type RunArtifact
 } from '../../evidence-model/src/index';
-import { defaultPolicy, evaluatePolicy } from '../../policy-engine/src/index';
+import { defaultPolicy, evaluatePolicy, type PolicyInput } from '../../policy-engine/src/index';
 import { evaluateGovernance } from '../../governance/src/index';
 import {
   loadAgents,
@@ -250,6 +250,50 @@ export function buildControlPlaneSnapshot(
     trustedKeysDir: loaded.config.trustedKeysDir
   };
 }
+/** Apply the same mutation scope at check time and when re-evaluating the run with live waivers and approvals. */
+export function evaluateRunPolicy(
+  rootDir: string,
+  run: Pick<RunArtifact, 'runId' | 'changedFiles' | 'changedRegions' | 'complexity' | 'mutations' | 'mutationBaseline' | 'behaviorClaims'>,
+  options: {
+    policy: PolicyInput['policy'];
+    waivers: PolicyInput['waivers'];
+    constitution: ConstitutionRule[];
+    approvals: RunArtifact['approvals'];
+    runAttestations: Attestation[];
+    previousRun?: PolicyInput['previousRun'];
+    legacyVerdict?: boolean;
+  }
+): Pick<RunArtifact, 'governance' | 'verdict' | 'trend'> {
+  const input: PolicyInput = {
+    nowIso: nowIso(),
+    policy: options.policy,
+    // Do not retroactively grant n/a to packets that predate the distinction.
+    ...(options.legacyVerdict ? {} : { changedFiles: run.changedFiles, changedRegions: run.changedRegions }),
+    changedComplexity: run.complexity.filter((item) => item.changed),
+    mutations: run.mutations,
+    ...(run.mutationBaseline ? { mutationBaseline: run.mutationBaseline } : {}),
+    behaviorClaims: run.behaviorClaims,
+    governance: [],
+    waivers: options.waivers,
+    ...(options.previousRun ? { previousRun: options.previousRun } : {})
+  };
+  const { verdict } = evaluatePolicy(input);
+  // Skip just the inapplicable threshold, never change the captured constitution or the measured results.
+  const constitution = verdict.mutationEvidence === 'not-applicable'
+    ? options.constitution.map((rule) => rule.kind === 'risk' ? { ...rule, minMutationScore: undefined } : rule)
+    : options.constitution;
+  const governance = evaluateGovernance({
+    rootDir,
+    constitution,
+    changedFiles: run.changedFiles,
+    changedRegions: run.changedRegions,
+    approvals: options.approvals,
+    runId: run.runId,
+    attestationsClaims: options.runAttestations.flatMap((item) => item.claims),
+    run: { complexity: run.complexity, mutations: run.mutations, verdict }
+  });
+  return { governance, ...evaluatePolicy({ ...input, governance }) };
+}
 export function projectedRunForDecision(rootDir: string, run: RunArtifact, options?: { configPath?: string }): RunDecisionContext {
   const snapshot = validatedControlPlaneSnapshot(run);
   const loaded = snapshot
@@ -268,39 +312,9 @@ export function projectedRunForDecision(rootDir: string, run: RunArtifact, optio
   const runAttestations = attestations.filter((attestation) => attestationAppliesToRun(attestation, run.runId));
   const runAttestationVerification = verification.filter((record) => attestationVerificationAppliesToRun(record, run.runId));
   const policy = snapshot ? policyConfigFromSnapshot(snapshot) : policyConfigFromLoadedContext(loaded!);
-  const preliminary = evaluatePolicy({
-    nowIso: nowIso(),
-    policy,
-    changedComplexity: run.complexity.filter((item) => item.changed),
-    mutations: run.mutations,
-    ...(run.mutationBaseline ? { mutationBaseline: run.mutationBaseline } : {}),
-    behaviorClaims: run.behaviorClaims,
-    governance: [],
-    waivers
-  });
-  const governance = evaluateGovernance({
-    rootDir,
-    constitution,
-    changedFiles: run.changedFiles,
-    changedRegions: run.changedRegions,
-    approvals,
-    runId: run.runId,
-    attestationsClaims: runAttestations.flatMap((item) => item.claims),
-    run: {
-      complexity: run.complexity,
-      mutations: run.mutations,
-      verdict: preliminary.verdict
-    }
-  });
-  const evaluated = evaluatePolicy({
-    nowIso: nowIso(),
-    policy,
-    changedComplexity: run.complexity.filter((item) => item.changed),
-    mutations: run.mutations,
-    ...(run.mutationBaseline ? { mutationBaseline: run.mutationBaseline } : {}),
-    behaviorClaims: run.behaviorClaims,
-    governance,
-    waivers
+  const { governance, verdict } = evaluateRunPolicy(rootDir, run, {
+    policy, waivers, constitution, approvals, runAttestations,
+    legacyVerdict: run.verdict.mutationEvidence === undefined
   });
   const projectedRun: RunArtifact = {
     ...run,
@@ -308,7 +322,7 @@ export function projectedRunForDecision(rootDir: string, run: RunArtifact, optio
     overrides,
     attestations: runAttestations,
     governance,
-    verdict: evaluated.verdict,
+    verdict,
     ...(run.trend ? { trend: run.trend } : {})
   };
   return {

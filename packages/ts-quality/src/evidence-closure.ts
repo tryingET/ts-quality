@@ -104,7 +104,9 @@ function buildEvidenceBasis(run: Pick<RunArtifact, 'coverage' | 'coverageGenerat
       ...(run.coverageGeneration ? { lcovPath: run.coverageGeneration.lcovPath } : {})
     },
     mutation: {
-      status: survived > 0 ? 'survivors' : errors > 0 ? 'errors' : run.mutations.length > 0 ? 'clear' : 'missing',
+      status: run.verdict.mutationEvidence === 'not-applicable'
+        ? 'not-applicable'
+        : survived > 0 ? 'survivors' : errors > 0 ? 'errors' : run.mutations.length > 0 ? 'clear' : 'missing',
       sites: run.mutations.length,
       killed,
       survived,

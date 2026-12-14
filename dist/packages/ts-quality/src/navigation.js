@@ -4,6 +4,7 @@ exports.compareInterventionLineage = exports.collectGitContext = void 0;
 exports.buildNavigation = buildNavigation;
 exports.renderNavigationText = renderNavigationText;
 const index_1 = require("../../evidence-model/src/index");
+const index_2 = require("../../policy-engine/src/index");
 var navigation_git_1 = require("./navigation-git");
 Object.defineProperty(exports, "collectGitContext", { enumerable: true, get: function () { return navigation_git_1.collectGitContext; } });
 var navigation_lineage_1 = require("./navigation-lineage");
@@ -169,7 +170,8 @@ function coverageWitnessInsufficiency(run, findings) {
         .filter((entry) => entry.changed && entry.coverageStatus !== undefined && entry.coverageStatus !== 'measured')
         .map((entry) => item({ class: 'coverage-witness-insufficiency', severity: 'warning', scope: [entry.filePath], identity: `coverage:${entry.filePath}#${entry.symbol}`, why: `Coverage of changed ${entry.symbol} is unknown (${entry.coverageStatus}).` }));
     const excluded = run.mutationSelection?.excluded ?? [];
-    const exclusions = excluded.length === 0 ? [] : [item({
+    // Out-of-hunk sites remain in the ledger, not in the queue of missing evidence for a scope with no added lines.
+    const exclusions = run.verdict.mutationEvidence === 'not-applicable' || excluded.length === 0 ? [] : [item({
             class: 'coverage-witness-insufficiency',
             severity: 'warning',
             scope: [...new Set(excluded.map((entry) => entry.filePath))],
@@ -220,6 +222,7 @@ function buildNavigation(input) {
         kind: 'ts-quality-navigation',
         runId: run.runId,
         derived: true,
+        mutationEvidence: run.verdict.mutationEvidence,
         primaryAction: primary ? { kind: primary.kind, title: primary.title, source: 'run.nextEvidenceAction.primaryAction (unchanged)' } : null,
         headline: first ? { class: first.class, identity: first.identity, why: first.why } : { class: 'none', identity: 'none', why: 'No blocking facts for this run.' },
         orderingExplanation: ORDERING_EXPLANATION,
@@ -241,6 +244,7 @@ function renderNavigationText(nav) {
         `Navigation for run ${nav.runId} (derived and read-only; nothing ran)`,
         `Primary action (unchanged): ${nav.primaryAction ? `${nav.primaryAction.kind}: ${nav.primaryAction.title}` : 'none'}`,
         `Navigation headline: ${nav.headline.class === 'none' ? nav.headline.why : `${nav.headline.class}: ${nav.headline.why}`}`,
+        ...(nav.mutationEvidence === 'not-applicable' ? [index_2.MUTATION_NOT_APPLICABLE] : []),
         `Queue (${nav.orderingExplanation.split('. ')[0]}):`
     ];
     nav.queue.forEach((entry, index) => {

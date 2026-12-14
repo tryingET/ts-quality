@@ -227,6 +227,8 @@ export interface ControlPlaneSnapshot {
     trustedKeysDir: string;
 }
 export interface Verdict {
+    /** Absence denotes a legacy verdict. Only killed or surviving mutants count as measured. */
+    mutationEvidence?: 'measured' | 'missing' | 'not-applicable' | undefined;
     mergeConfidence: number;
     outcome: Outcome;
     reasons: string[];

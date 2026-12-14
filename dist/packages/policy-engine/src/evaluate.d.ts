@@ -7,6 +7,8 @@ export interface PolicyConfig {
 export interface PolicyInput {
     nowIso: string;
     policy: PolicyConfig;
+    changedFiles?: RunArtifact['changedFiles'];
+    changedRegions?: RunArtifact['changedRegions'];
     changedComplexity: ComplexityEvidence[];
     mutations: MutationResult[];
     mutationBaseline?: ExecutionReceipt;
@@ -15,6 +17,8 @@ export interface PolicyInput {
     waivers: Waiver[];
     previousRun?: Pick<RunArtifact, 'runId' | 'verdict' | 'mutations' | 'complexity'>;
 }
+/** An unregioned file is whole-file scope. Neither an empty diff nor an untyped legacy hunk proves absence of additions. */
+export declare function isDeletionOrMetadataOnly({ changedFiles, changedRegions }: Pick<PolicyInput, 'changedFiles' | 'changedRegions'>): boolean;
 export declare function defaultPolicy(): PolicyConfig;
 export declare function evaluatePolicy(input: PolicyInput): {
     verdict: Verdict;

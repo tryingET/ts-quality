@@ -24,6 +24,8 @@ export interface PolicyConfig {
 export interface PolicyInput {
   nowIso: string;
   policy: PolicyConfig;
+  changedFiles?: RunArtifact['changedFiles'];
+  changedRegions?: RunArtifact['changedRegions'];
   changedComplexity: ComplexityEvidence[];
   mutations: MutationResult[];
   mutationBaseline?: ExecutionReceipt;
@@ -31,6 +33,18 @@ export interface PolicyInput {
   governance: GovernanceFinding[];
   waivers: Waiver[];
   previousRun?: Pick<RunArtifact, 'runId' | 'verdict' | 'mutations' | 'complexity'>;
+}
+
+/** An unregioned file is whole-file scope. Neither an empty diff nor an untyped legacy hunk proves absence of additions. */
+export function isDeletionOrMetadataOnly({ changedFiles, changedRegions }: Pick<PolicyInput, 'changedFiles' | 'changedRegions'>): boolean {
+  if (!changedFiles?.length || !changedRegions?.length) {
+    return false;
+  }
+  if (!changedRegions.every((region) => region.kind === 'deletion' || region.kind === 'metadata')) {
+    return false;
+  }
+  const regionFiles = new Set(changedRegions.map((region) => region.filePath));
+  return changedFiles.every((file) => regionFiles.has(file));
 }
 
 export function defaultPolicy(): PolicyConfig {
@@ -96,7 +110,10 @@ export function evaluatePolicy(input: PolicyInput): { verdict: Verdict; trend?: 
   }
 
   const mutationSummary = summarizeMutationScore(input.mutations);
-  if (!mutationSummary.measured) {
+  const mutationEvidence = mutationSummary.measured
+    ? 'measured'
+    : input.mutations.length === 0 && isDeletionOrMetadataOnly(input) ? 'not-applicable' : 'missing';
+  if (mutationEvidence === 'missing') {
     applyPenalty('mutation-missing', 'Missing mutation pressure penalty', 25, ['No killed or surviving mutants were measured.']);
     findings.push(finding(
       'policy:mutation-missing',
@@ -107,7 +124,7 @@ export function evaluatePolicy(input: PolicyInput): { verdict: Verdict; trend?: 
       ['No killed or surviving mutants were measured for the evaluated scope.']
     ));
     reasons.push('Mutation pressure is missing for the evaluated scope, so merge confidence cannot be trusted yet.');
-  } else if (mutationSummary.score < input.policy.minMutationScore) {
+  } else if (mutationEvidence === 'measured' && mutationSummary.score < input.policy.minMutationScore) {
     const penalty = Math.ceil((input.policy.minMutationScore - mutationSummary.score) * 40);
     applyPenalty('mutation-score', 'Mutation score penalty', penalty, [`score=${mutationSummary.score.toFixed(2)}`, `budget=${input.policy.minMutationScore.toFixed(2)}`, `killed=${mutationSummary.killed}`, `survived=${mutationSummary.survived}`]);
     findings.push(finding('policy:mutation-score', 'mutation-score-budget', 'error', `Mutation score ${mutationSummary.score.toFixed(2)} is below budget ${input.policy.minMutationScore.toFixed(2)}`, input.mutations.map((item) => item.filePath), [`Killed ${mutationSummary.killed}, survived ${mutationSummary.survived}`]));
@@ -216,7 +233,7 @@ export function evaluatePolicy(input: PolicyInput): { verdict: Verdict; trend?: 
 
   const bestNextAction = input.mutationBaseline && input.mutationBaseline.status !== 'pass'
     ? 'Fix the baseline test command so it passes before trusting mutation evidence.'
-    : !mutationSummary.measured
+    : mutationEvidence === 'missing'
       ? 'Add executable tests or broaden measurable mutation scope so changed code produces explicit mutation pressure.'
       : survivingMutants.length > 0
         ? `Add or tighten an assertion covering ${survivingMutants[0]?.filePath} around the surviving mutant.`
@@ -227,6 +244,7 @@ export function evaluatePolicy(input: PolicyInput): { verdict: Verdict; trend?: 
 
   const outcome: Verdict['outcome'] = blockedBy.length > 0 ? 'fail' : warnings.length > 0 || mergeConfidence < 85 ? 'warn' : 'pass';
   const verdict: Verdict = {
+    mutationEvidence,
     mergeConfidence,
     outcome,
     reasons,

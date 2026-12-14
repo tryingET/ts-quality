@@ -5,7 +5,7 @@ import {
   type RunArtifact,
   stableStringify
 } from '../../evidence-model/src/index';
-import { findFirstRiskyInvariantClaim, renderConciseInvariantProvenance } from '../../policy-engine/src/index';
+import { findFirstRiskyInvariantClaim, MUTATION_NOT_APPLICABLE, renderConciseInvariantProvenance } from '../../policy-engine/src/index';
 import { generateGovernancePlan } from '../../governance/src/index';
 import { renderExecutionWitnessSummaryText } from './witness-commands';
 
@@ -55,15 +55,13 @@ function renderAnalysisWarningsText(warnings: AnalysisWarning[] | undefined): st
     ...warning.evidence.map((item) => `Evidence: ${item}`)
   ]);
 }
-export function renderCheckSummaryText(run: Pick<RunArtifact, 'behaviorClaims' | 'verdict' | 'executionWitnesses' | 'coverageGeneration' | 'analysisWarnings' | 'nextEvidenceAction'>): string {
-  const lines = [
-    `Merge confidence: ${run.verdict.mergeConfidence}/100`,
-    `Outcome: ${run.verdict.outcome}`,
-    `Best next action: ${run.verdict.bestNextAction ?? 'none'}`
-  ];
+export function renderClosureSummaryLines(run: Pick<RunArtifact, 'verdict' | 'nextEvidenceAction'>, options?: { includeKind?: boolean }): string[] {
+  const lines: string[] = [];
   if (run.nextEvidenceAction) {
     lines.push(`Evidence closure: ${run.nextEvidenceAction.primaryAction.title}`);
-    lines.push(`Evidence closure kind: ${run.nextEvidenceAction.primaryAction.kind}`);
+    if (options?.includeKind) {
+      lines.push(`Evidence closure kind: ${run.nextEvidenceAction.primaryAction.kind}`);
+    }
     if (typeof run.nextEvidenceAction.primaryAction.expectedConfidenceLift === 'number') {
       lines.push(`Expected confidence lift: +${run.nextEvidenceAction.primaryAction.expectedConfidenceLift}`);
     }
@@ -72,8 +70,22 @@ export function renderCheckSummaryText(run: Pick<RunArtifact, 'behaviorClaims' |
     }
     const basis = run.nextEvidenceAction.evidenceBasis;
     lines.push(`Coverage basis: ${basis.coverage.fileCount} file(s)${typeof basis.coverage.changedFunctionMinPct === 'number' ? `, changed-function min ${basis.coverage.changedFunctionMinPct}%` : typeof basis.coverage.minPct === 'number' ? `, min ${basis.coverage.minPct}%` : ''}, changed functions under80 ${basis.coverage.changedFunctionsUnder80}`);
-    lines.push(`Mutation basis: ${basis.mutation.killed} killed / ${basis.mutation.sites} site(s), ${basis.mutation.survived} survived, ${basis.mutation.errors} error(s)`);
   }
+  if (run.verdict.mutationEvidence === 'not-applicable') {
+    lines.push(MUTATION_NOT_APPLICABLE);
+  } else if (run.nextEvidenceAction) {
+    const { mutation } = run.nextEvidenceAction.evidenceBasis;
+    lines.push(`Mutation basis: ${mutation.killed} killed / ${mutation.sites} site(s), ${mutation.survived} survived, ${mutation.errors} error(s)`);
+  }
+  return lines;
+}
+export function renderCheckSummaryText(run: Pick<RunArtifact, 'behaviorClaims' | 'verdict' | 'executionWitnesses' | 'coverageGeneration' | 'analysisWarnings' | 'nextEvidenceAction'>): string {
+  const lines = [
+    `Merge confidence: ${run.verdict.mergeConfidence}/100`,
+    `Outcome: ${run.verdict.outcome}`,
+    `Best next action: ${run.verdict.bestNextAction ?? 'none'}`
+  ];
+  lines.push(...renderClosureSummaryLines(run, { includeKind: true }));
   if (run.verdict.confidenceBreakdown) {
     lines.push('', `Confidence breakdown: base ${run.verdict.confidenceBreakdown.base}`);
     lines.push(...run.verdict.confidenceBreakdown.penalties.map((item) => `-${item.amount} ${item.label}`));
@@ -187,7 +199,9 @@ export function renderEvidenceClosurePromptMarkdown(action: NextEvidenceAction):
     '',
     '## Evidence basis',
     `- Coverage: ${action.evidenceBasis.coverage.status}; files ${action.evidenceBasis.coverage.fileCount}${typeof action.evidenceBasis.coverage.changedFunctionMinPct === 'number' ? `; changed-function min ${action.evidenceBasis.coverage.changedFunctionMinPct}%` : ''}; changed functions under80 ${action.evidenceBasis.coverage.changedFunctionsUnder80}`,
-    `- Mutation: ${action.evidenceBasis.mutation.killed}/${action.evidenceBasis.mutation.sites} killed; ${action.evidenceBasis.mutation.survived} survived; ${action.evidenceBasis.mutation.errors} errors`,
+    action.evidenceBasis.mutation.status === 'not-applicable'
+      ? `- ${MUTATION_NOT_APPLICABLE}`
+      : `- Mutation: ${action.evidenceBasis.mutation.killed}/${action.evidenceBasis.mutation.sites} killed; ${action.evidenceBasis.mutation.survived} survived; ${action.evidenceBasis.mutation.errors} errors`,
     `- Witness: ${action.evidenceBasis.witness.status}`,
     `- Governance: ${action.evidenceBasis.governance.status}; errors ${action.evidenceBasis.governance.errors}; warnings ${action.evidenceBasis.governance.warnings}`,
     `- Confidence: ${action.evidenceBasis.confidence.final}/100`,
@@ -223,12 +237,18 @@ export function renderEvidenceClosurePromptMarkdown(action: NextEvidenceAction):
 export function renderEvidenceClosureTaskManifest(action: NextEvidenceAction): string {
   return `${stableStringify(action.primaryAction.taskManifest)}\n`;
 }
-export function renderPlanText(run: RunArtifact, plan: ReturnType<typeof generateGovernancePlan>): string {
-  const lines = [plan.summary];
-  const provenance = renderInvariantProvenanceBlock(run);
+function appendPlanEvidence(lines: string[], run: RunArtifact, linePrefix = ''): void {
+  if (run.verdict.mutationEvidence === 'not-applicable') {
+    lines.push(MUTATION_NOT_APPLICABLE);
+  }
+  const provenance = renderInvariantProvenanceBlock(run, { linePrefix });
   if (provenance.length > 0) {
     lines.push('', ...provenance);
   }
+}
+export function renderPlanText(run: RunArtifact, plan: ReturnType<typeof generateGovernancePlan>): string {
+  const lines = [plan.summary];
+  appendPlanEvidence(lines, run);
   if (plan.steps.length > 0) {
     lines.push('', ...plan.steps.map((step, index) => `${index + 1}. ${step.title}\n   ${step.rationale}\n   evidence: ${step.evidence.join('; ')}\n   tradeoffs: ${step.tradeoffs.join('; ')}`));
   }
@@ -236,10 +256,7 @@ export function renderPlanText(run: RunArtifact, plan: ReturnType<typeof generat
 }
 export function renderPlanArtifactText(run: RunArtifact, plan: ReturnType<typeof generateGovernancePlan>): string {
   const lines = [plan.summary];
-  const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-  if (provenance.length > 0) {
-    lines.push('', ...provenance);
-  }
+  appendPlanEvidence(lines, run, '- ');
   if (plan.steps.length > 0) {
     lines.push('', ...plan.steps.map((step, index) => `${index + 1}. [${step.type}] ${step.title}\n   rationale: ${step.rationale}\n   evidence: ${step.evidence.join('; ')}\n   tradeoffs: ${step.tradeoffs.join('; ')}`));
   }
@@ -247,18 +264,12 @@ export function renderPlanArtifactText(run: RunArtifact, plan: ReturnType<typeof
 }
 export function renderGovernanceText(run: RunArtifact, plan: ReturnType<typeof generateGovernancePlan>): string {
   const lines = run.governance.map((item) => `${item.ruleId}: ${item.message}`);
-  const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-  if (provenance.length > 0) {
-    lines.push('', ...provenance);
-  }
+  appendPlanEvidence(lines, run, '- ');
   lines.push('', plan.summary);
   return `${lines.join('\n')}\n`;
 }
 export function renderGovernanceArtifactText(run: RunArtifact, _plan: ReturnType<typeof generateGovernancePlan>): string {
   const lines = run.governance.flatMap((item) => [`${item.ruleId}: ${item.message}`, ...item.evidence.map((evidence) => `- ${evidence}`)]);
-  const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-  if (provenance.length > 0) {
-    lines.push('', ...provenance);
-  }
+  appendPlanEvidence(lines, run, '- ');
   return `${lines.join('\n')}\n`;
 }

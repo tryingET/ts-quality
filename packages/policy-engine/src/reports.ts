@@ -22,6 +22,8 @@ function withMarkdownMetadata(lines: string[], options: { summary: string; readW
   ].join('\n');
 }
 
+export const MUTATION_NOT_APPLICABLE = 'Mutation: not applicable (n/a; deletion or metadata regions only, no added lines).';
+
 export function renderPrSummary(run: Pick<RunArtifact, 'changedFiles' | 'behaviorClaims' | 'mutations' | 'complexity' | 'verdict'>): string {
   const lines: string[] = [];
   const survivingMutants = run.mutations.filter((result) => result.status === 'survived').length;
@@ -34,7 +36,9 @@ export function renderPrSummary(run: Pick<RunArtifact, 'changedFiles' | 'behavio
     lines.push(`- Highest-risk changed hotspot: \
 \`${changedHotspot.filePath}\` ${changedHotspot.symbol} with CRAP ${changedHotspot.crap}${changedHotspot.coverageStatus && changedHotspot.coverageStatus !== 'measured' ? ` (coverage unknown: ${changedHotspot.coverageStatus})` : ''}`);
   }
-  lines.push(`- Surviving mutants: **${survivingMutants}**`);
+  lines.push(run.verdict.mutationEvidence === 'not-applicable'
+    ? `- ${MUTATION_NOT_APPLICABLE}`
+    : `- Surviving mutants: **${survivingMutants}**`);
   const riskyInvariant = findFirstRiskyInvariantClaim(run);
   if (riskyInvariant) {
     lines.push(`- Invariant at risk: **${riskyInvariant.invariantId}**`);
@@ -145,7 +149,12 @@ export function renderExplainText(run: Pick<RunArtifact, 'runId' | 'changedFiles
       lines.push(`Suggested edit files: ${run.nextEvidenceAction.primaryAction.suggestedEditFiles.join(', ')}`);
     }
     lines.push(`Coverage basis: ${run.nextEvidenceAction.evidenceBasis.coverage.fileCount} file(s)${typeof run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct === 'number' ? `, changed-function min ${run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct}%` : typeof run.nextEvidenceAction.evidenceBasis.coverage.minPct === 'number' ? `, min ${run.nextEvidenceAction.evidenceBasis.coverage.minPct}%` : ''}, changed functions under80 ${run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionsUnder80}`);
-    lines.push(`Mutation basis: ${run.nextEvidenceAction.evidenceBasis.mutation.killed} killed / ${run.nextEvidenceAction.evidenceBasis.mutation.sites} site(s), ${run.nextEvidenceAction.evidenceBasis.mutation.survived} survived`);
+  }
+  if (run.verdict.mutationEvidence === 'not-applicable') {
+    lines.push(MUTATION_NOT_APPLICABLE);
+  } else if (run.nextEvidenceAction) {
+    const mutation = run.nextEvidenceAction.evidenceBasis.mutation;
+    lines.push(`Mutation basis: ${mutation.killed} killed / ${mutation.sites} site(s), ${mutation.survived} survived`);
   }
   const analysisWarnings = renderAnalysisWarningLines(run.analysisWarnings);
   if (analysisWarnings.length > 0) {
@@ -208,7 +217,16 @@ export function renderMarkdownReport(run: RunArtifact): string {
     if (run.nextEvidenceAction.primaryAction.suggestedEditFiles.length > 0) {
       lines.push(`- Suggested edit files: ${run.nextEvidenceAction.primaryAction.suggestedEditFiles.join(', ')}`);
     }
-    lines.push(`- Evidence basis: coverage ${run.nextEvidenceAction.evidenceBasis.coverage.fileCount} file(s)${typeof run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct === 'number' ? `, changed-function min ${run.nextEvidenceAction.evidenceBasis.coverage.changedFunctionMinPct}%` : typeof run.nextEvidenceAction.evidenceBasis.coverage.minPct === 'number' ? `, min ${run.nextEvidenceAction.evidenceBasis.coverage.minPct}%` : ''}; mutation ${run.nextEvidenceAction.evidenceBasis.mutation.killed}/${run.nextEvidenceAction.evidenceBasis.mutation.sites} killed, ${run.nextEvidenceAction.evidenceBasis.mutation.survived} survived`);
+    const { coverage, mutation } = run.nextEvidenceAction.evidenceBasis;
+    const minimum = typeof coverage.changedFunctionMinPct === 'number'
+      ? `, changed-function min ${coverage.changedFunctionMinPct}%`
+      : typeof coverage.minPct === 'number' ? `, min ${coverage.minPct}%` : '';
+    const counts = run.verdict.mutationEvidence === 'not-applicable'
+      ? '' : `; mutation ${mutation.killed}/${mutation.sites} killed, ${mutation.survived} survived`;
+    lines.push(`- Evidence basis: coverage ${coverage.fileCount} file(s)${minimum}${counts}`);
+  }
+  if (run.verdict.mutationEvidence === 'not-applicable') {
+    lines.push(`- ${MUTATION_NOT_APPLICABLE}`);
   }
   if (run.verdict.confidenceBreakdown) {
     lines.push('', '## Confidence breakdown', ...renderConfidenceBreakdownLines(run.verdict.confidenceBreakdown, { bulletPrefix: '- ' }));

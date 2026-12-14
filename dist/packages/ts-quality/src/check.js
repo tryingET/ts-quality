@@ -129,11 +129,13 @@ function renderMutationPreview(rootDir, options) {
     const targets = mutationTargetsFor(manifest.loaded, options?.mutationTargets);
     const selection = previewMutationSelection(rootDir, manifest, crapReport.hotspots, targets);
     const testCommand = manifest.loaded.config.mutations.testCommand;
+    const notApplicable = (0, index_5.isDeletionOrMetadataOnly)(manifest);
     if (options?.json) {
         const stratumBySiteId = new Map((selection.ledger.selected ?? []).map((item) => [item.siteId, item.stratum]));
         return `${(0, index_1.stableStringify)({
             version: '1',
             kind: 'mutation-preview',
+            ...(notApplicable ? { mutationEvidence: 'not-applicable' } : {}),
             executed: false,
             changedFiles: manifest.changedFiles,
             coverageLcovPath: manifest.coveragePath,
@@ -161,6 +163,7 @@ function renderMutationPreview(rootDir, options) {
     const lines = [
         'Mutation preview (inert: no command ran and nothing was written)',
         `Changed scope: ${manifest.changedFiles.length} file(s)`,
+        ...(notApplicable ? [index_5.MUTATION_NOT_APPLICABLE] : []),
         `Coverage: ${manifest.coverage.length > 0 ? `${manifest.coverage.length} LCOV record(s) from ${manifest.coveragePath}` : `no LCOV at ${manifest.coveragePath} (preview never generates coverage)`}`,
         `Sites: discovered ${counts.discovered}, eligible ${counts.eligible}, selected ${counts.selected}, excluded ${counts.excluded}`,
         ...(strata ? [`Strata: sampled ${strata.sampled} / ${strata.total}`] : []),
@@ -274,46 +277,18 @@ function runCheck(rootDir, options) {
     });
     const verifiedAttestations = (0, attestations_1.loadVerifiedAttestations)(rootDir, loaded.config.attestationsDir, loaded.config.trustedKeysDir);
     const runAttestations = verifiedAttestations.attestations.filter((attestation) => (0, attestations_1.attestationAppliesToRun)(attestation, runId));
-    const preliminaryInput = {
-        nowIso: (0, index_1.nowIso)(),
-        policy: (0, run_context_1.policyConfigFromLoadedContext)(loaded),
-        changedComplexity: crapReport.hotspots.filter((item) => item.changed),
-        mutations: mutationRun.results,
-        mutationBaseline: mutationRun.baseline,
-        behaviorClaims: claims,
-        governance: [],
-        waivers
-    };
-    if (previousRun) {
-        preliminaryInput.previousRun = previousRun;
-    }
-    const preliminary = (0, index_5.evaluatePolicy)(preliminaryInput);
-    const governance = (0, index_6.evaluateGovernance)({
-        rootDir,
-        constitution,
+    const evidence = {
+        runId,
         changedFiles,
         changedRegions,
-        approvals,
-        runId,
-        attestationsClaims: runAttestations.flatMap((item) => item.claims),
-        run: {
-            complexity: crapReport.hotspots,
-            mutations: mutationRun.results,
-            verdict: preliminary.verdict
-        }
-    });
-    const evaluatedInput = {
-        nowIso: (0, index_1.nowIso)(),
-        policy: (0, run_context_1.policyConfigFromLoadedContext)(loaded),
-        changedComplexity: crapReport.hotspots.filter((item) => item.changed),
+        complexity: crapReport.hotspots,
         mutations: mutationRun.results,
         mutationBaseline: mutationRun.baseline,
-        behaviorClaims: claims,
-        governance,
-        waivers,
-        ...(previousRun ? { previousRun } : {})
+        behaviorClaims: claims
     };
-    const evaluated = (0, index_5.evaluatePolicy)(evaluatedInput);
+    const { governance, verdict, trend } = (0, run_context_1.evaluateRunPolicy)(rootDir, evidence, {
+        policy: controlPlane.policy, waivers, constitution, approvals, runAttestations, previousRun
+    });
     const analysisWarnings = [
         ...(0, analysis_1.detectBuiltOutputCoverageWarnings)({ changedFiles, coverage, runtimeMirrorRoots: manifest.runtimeMirrorRoots }),
         ...(0, analysis_1.detectUnsampledMutationStrataWarnings)(mutationRun.selection)
@@ -333,12 +308,10 @@ function runCheck(rootDir, options) {
     });
     const run = {
         version: '0.2.0',
-        runId,
+        ...evidence,
         createdAt,
         repo,
-        changedFiles,
         changedFileDigests,
-        changedRegions,
         analysis,
         controlPlane,
         ...(executionWitnessSummary.autoRan.length > 0 || executionWitnessSummary.skipped.length > 0 ? { executionWitnesses: executionWitnessSummary } : {}),
@@ -348,23 +321,19 @@ function runCheck(rootDir, options) {
         files: (0, analysis_1.fileEntities)(rootDir, sourceFiles),
         symbols: (0, analysis_1.symbolEntities)(crapReport.hotspots),
         coverage,
-        complexity: crapReport.hotspots,
         mutationSites: mutationRun.sites,
-        mutations: mutationRun.results,
-        mutationBaseline: mutationRun.baseline,
         mutationSelection: mutationRun.selection,
         mutationContext: buildMutationExecutionContext(rootDir, loaded),
         invariants,
-        behaviorClaims: claims,
         governance,
         attestations: runAttestations,
         approvals,
         overrides,
-        verdict: evaluated.verdict
+        verdict
     };
     run.nextEvidenceAction = (0, evidence_closure_1.buildNextEvidenceAction)(run);
-    if (evaluated.trend) {
-        run.trend = evaluated.trend;
+    if (trend) {
+        run.trend = trend;
     }
     // Every check-time file is written into a hidden staging directory and published with one rename at the end,
     // so an interrupted check never leaves a visible partial packet or a torn latest pointer.

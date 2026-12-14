@@ -1,4 +1,5 @@
 import { type RunArtifact, normalizePath } from '../../evidence-model/src/index';
+import { MUTATION_NOT_APPLICABLE } from '../../policy-engine/src/index';
 import type { GitContext } from './navigation-git';
 import type { InterventionLineage } from './navigation-lineage';
 
@@ -71,6 +72,7 @@ export interface NavigationProjection {
   kind: 'ts-quality-navigation';
   runId: string;
   derived: true;
+  mutationEvidence?: RunArtifact['verdict']['mutationEvidence'];
   primaryAction: { kind: string; title: string; source: string } | null;
   headline: { class: NavigationClass | 'none'; identity: string; why: string };
   orderingExplanation: string;
@@ -239,7 +241,8 @@ function coverageWitnessInsufficiency(run: RunArtifact, findings: Map<string, Ve
     .filter((entry) => entry.changed && entry.coverageStatus !== undefined && entry.coverageStatus !== 'measured')
     .map((entry) => item({ class: 'coverage-witness-insufficiency', severity: 'warning', scope: [entry.filePath], identity: `coverage:${entry.filePath}#${entry.symbol}`, why: `Coverage of changed ${entry.symbol} is unknown (${entry.coverageStatus}).` }));
   const excluded = run.mutationSelection?.excluded ?? [];
-  const exclusions = excluded.length === 0 ? [] : [item({
+  // Out-of-hunk sites remain in the ledger, not in the queue of missing evidence for a scope with no added lines.
+  const exclusions = run.verdict.mutationEvidence === 'not-applicable' || excluded.length === 0 ? [] : [item({
     class: 'coverage-witness-insufficiency',
     severity: 'warning',
     scope: [...new Set(excluded.map((entry) => entry.filePath))],
@@ -293,6 +296,7 @@ export function buildNavigation(input: { run: RunArtifact; drift: DriftFact[]; a
     kind: 'ts-quality-navigation',
     runId: run.runId,
     derived: true,
+    mutationEvidence: run.verdict.mutationEvidence,
     primaryAction: primary ? { kind: primary.kind, title: primary.title, source: 'run.nextEvidenceAction.primaryAction (unchanged)' } : null,
     headline: first ? { class: first.class, identity: first.identity, why: first.why } : { class: 'none', identity: 'none', why: 'No blocking facts for this run.' },
     orderingExplanation: ORDERING_EXPLANATION,
@@ -316,6 +320,7 @@ export function renderNavigationText(nav: NavigationProjection): string {
     `Navigation for run ${nav.runId} (derived and read-only; nothing ran)`,
     `Primary action (unchanged): ${nav.primaryAction ? `${nav.primaryAction.kind}: ${nav.primaryAction.title}` : 'none'}`,
     `Navigation headline: ${nav.headline.class === 'none' ? nav.headline.why : `${nav.headline.class}: ${nav.headline.why}`}`,
+    ...(nav.mutationEvidence === 'not-applicable' ? [MUTATION_NOT_APPLICABLE] : []),
     `Queue (${nav.orderingExplanation.split('. ')[0]}):`
   ];
   nav.queue.forEach((entry, index) => {

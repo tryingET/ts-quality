@@ -7,6 +7,7 @@ import {
   type RunArtifact,
   stableStringify
 } from '../../evidence-model/src/index';
+import { MUTATION_NOT_APPLICABLE } from '../../policy-engine/src/index';
 import { renderInvariantProvenanceBlock } from './render-text';
 
 /** Comparable-run selection and the trend projection. */
@@ -141,7 +142,9 @@ export function renderTrend(rootDir: string): string {
     `Current run: ${current.runId}`,
     `Previous run: ${previous.runId}`,
     `Merge confidence delta: ${current.verdict.mergeConfidence - previous.verdict.mergeConfidence}`,
-    `Surviving mutant delta: ${survivingCurrent - survivingPrevious}`,
+    current.verdict.mutationEvidence === 'not-applicable'
+      ? MUTATION_NOT_APPLICABLE
+      : `Surviving mutant delta: ${survivingCurrent - survivingPrevious}`,
     `Outcome transition: ${previous.verdict.outcome} -> ${current.verdict.outcome}`
   ];
   const provenance = renderInvariantProvenanceBlock(current, { includeObligation: false });

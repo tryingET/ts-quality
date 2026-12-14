@@ -43,6 +43,7 @@ export interface NavigationProjection {
     kind: 'ts-quality-navigation';
     runId: string;
     derived: true;
+    mutationEvidence?: RunArtifact['verdict']['mutationEvidence'];
     primaryAction: {
         kind: string;
         title: string;

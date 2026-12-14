@@ -5,6 +5,9 @@ export declare function renderInvariantProvenanceBlock(run: Pick<RunArtifact, 'b
     linePrefix?: string;
     includeObligation?: boolean;
 }): string[];
+export declare function renderClosureSummaryLines(run: Pick<RunArtifact, 'verdict' | 'nextEvidenceAction'>, options?: {
+    includeKind?: boolean;
+}): string[];
 export declare function renderCheckSummaryText(run: Pick<RunArtifact, 'behaviorClaims' | 'verdict' | 'executionWitnesses' | 'coverageGeneration' | 'analysisWarnings' | 'nextEvidenceAction'>): string;
 export declare function renderCoverageGenerationText(record: CoverageGenerationRecord): string;
 export declare function renderNextEvidenceActionText(action: NextEvidenceAction): string;

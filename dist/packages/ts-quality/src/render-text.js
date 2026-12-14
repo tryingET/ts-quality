@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.renderInvariantProvenanceBlock = renderInvariantProvenanceBlock;
+exports.renderClosureSummaryLines = renderClosureSummaryLines;
 exports.renderCheckSummaryText = renderCheckSummaryText;
 exports.renderCoverageGenerationText = renderCoverageGenerationText;
 exports.renderNextEvidenceActionText = renderNextEvidenceActionText;
@@ -55,15 +56,13 @@ function renderAnalysisWarningsText(warnings) {
         ...warning.evidence.map((item) => `Evidence: ${item}`)
     ]);
 }
-function renderCheckSummaryText(run) {
-    const lines = [
-        `Merge confidence: ${run.verdict.mergeConfidence}/100`,
-        `Outcome: ${run.verdict.outcome}`,
-        `Best next action: ${run.verdict.bestNextAction ?? 'none'}`
-    ];
+function renderClosureSummaryLines(run, options) {
+    const lines = [];
     if (run.nextEvidenceAction) {
         lines.push(`Evidence closure: ${run.nextEvidenceAction.primaryAction.title}`);
-        lines.push(`Evidence closure kind: ${run.nextEvidenceAction.primaryAction.kind}`);
+        if (options?.includeKind) {
+            lines.push(`Evidence closure kind: ${run.nextEvidenceAction.primaryAction.kind}`);
+        }
         if (typeof run.nextEvidenceAction.primaryAction.expectedConfidenceLift === 'number') {
             lines.push(`Expected confidence lift: +${run.nextEvidenceAction.primaryAction.expectedConfidenceLift}`);
         }
@@ -72,8 +71,23 @@ function renderCheckSummaryText(run) {
         }
         const basis = run.nextEvidenceAction.evidenceBasis;
         lines.push(`Coverage basis: ${basis.coverage.fileCount} file(s)${typeof basis.coverage.changedFunctionMinPct === 'number' ? `, changed-function min ${basis.coverage.changedFunctionMinPct}%` : typeof basis.coverage.minPct === 'number' ? `, min ${basis.coverage.minPct}%` : ''}, changed functions under80 ${basis.coverage.changedFunctionsUnder80}`);
-        lines.push(`Mutation basis: ${basis.mutation.killed} killed / ${basis.mutation.sites} site(s), ${basis.mutation.survived} survived, ${basis.mutation.errors} error(s)`);
     }
+    if (run.verdict.mutationEvidence === 'not-applicable') {
+        lines.push(index_2.MUTATION_NOT_APPLICABLE);
+    }
+    else if (run.nextEvidenceAction) {
+        const { mutation } = run.nextEvidenceAction.evidenceBasis;
+        lines.push(`Mutation basis: ${mutation.killed} killed / ${mutation.sites} site(s), ${mutation.survived} survived, ${mutation.errors} error(s)`);
+    }
+    return lines;
+}
+function renderCheckSummaryText(run) {
+    const lines = [
+        `Merge confidence: ${run.verdict.mergeConfidence}/100`,
+        `Outcome: ${run.verdict.outcome}`,
+        `Best next action: ${run.verdict.bestNextAction ?? 'none'}`
+    ];
+    lines.push(...renderClosureSummaryLines(run, { includeKind: true }));
     if (run.verdict.confidenceBreakdown) {
         lines.push('', `Confidence breakdown: base ${run.verdict.confidenceBreakdown.base}`);
         lines.push(...run.verdict.confidenceBreakdown.penalties.map((item) => `-${item.amount} ${item.label}`));
@@ -187,7 +201,9 @@ function renderEvidenceClosurePromptMarkdown(action) {
         '',
         '## Evidence basis',
         `- Coverage: ${action.evidenceBasis.coverage.status}; files ${action.evidenceBasis.coverage.fileCount}${typeof action.evidenceBasis.coverage.changedFunctionMinPct === 'number' ? `; changed-function min ${action.evidenceBasis.coverage.changedFunctionMinPct}%` : ''}; changed functions under80 ${action.evidenceBasis.coverage.changedFunctionsUnder80}`,
-        `- Mutation: ${action.evidenceBasis.mutation.killed}/${action.evidenceBasis.mutation.sites} killed; ${action.evidenceBasis.mutation.survived} survived; ${action.evidenceBasis.mutation.errors} errors`,
+        action.evidenceBasis.mutation.status === 'not-applicable'
+            ? `- ${index_2.MUTATION_NOT_APPLICABLE}`
+            : `- Mutation: ${action.evidenceBasis.mutation.killed}/${action.evidenceBasis.mutation.sites} killed; ${action.evidenceBasis.mutation.survived} survived; ${action.evidenceBasis.mutation.errors} errors`,
         `- Witness: ${action.evidenceBasis.witness.status}`,
         `- Governance: ${action.evidenceBasis.governance.status}; errors ${action.evidenceBasis.governance.errors}; warnings ${action.evidenceBasis.governance.warnings}`,
         `- Confidence: ${action.evidenceBasis.confidence.final}/100`,
@@ -223,12 +239,18 @@ function renderEvidenceClosurePromptMarkdown(action) {
 function renderEvidenceClosureTaskManifest(action) {
     return `${(0, index_1.stableStringify)(action.primaryAction.taskManifest)}\n`;
 }
-function renderPlanText(run, plan) {
-    const lines = [plan.summary];
-    const provenance = renderInvariantProvenanceBlock(run);
+function appendPlanEvidence(lines, run, linePrefix = '') {
+    if (run.verdict.mutationEvidence === 'not-applicable') {
+        lines.push(index_2.MUTATION_NOT_APPLICABLE);
+    }
+    const provenance = renderInvariantProvenanceBlock(run, { linePrefix });
     if (provenance.length > 0) {
         lines.push('', ...provenance);
     }
+}
+function renderPlanText(run, plan) {
+    const lines = [plan.summary];
+    appendPlanEvidence(lines, run);
     if (plan.steps.length > 0) {
         lines.push('', ...plan.steps.map((step, index) => `${index + 1}. ${step.title}\n   ${step.rationale}\n   evidence: ${step.evidence.join('; ')}\n   tradeoffs: ${step.tradeoffs.join('; ')}`));
     }
@@ -236,10 +258,7 @@ function renderPlanText(run, plan) {
 }
 function renderPlanArtifactText(run, plan) {
     const lines = [plan.summary];
-    const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-    if (provenance.length > 0) {
-        lines.push('', ...provenance);
-    }
+    appendPlanEvidence(lines, run, '- ');
     if (plan.steps.length > 0) {
         lines.push('', ...plan.steps.map((step, index) => `${index + 1}. [${step.type}] ${step.title}\n   rationale: ${step.rationale}\n   evidence: ${step.evidence.join('; ')}\n   tradeoffs: ${step.tradeoffs.join('; ')}`));
     }
@@ -247,19 +266,13 @@ function renderPlanArtifactText(run, plan) {
 }
 function renderGovernanceText(run, plan) {
     const lines = run.governance.map((item) => `${item.ruleId}: ${item.message}`);
-    const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-    if (provenance.length > 0) {
-        lines.push('', ...provenance);
-    }
+    appendPlanEvidence(lines, run, '- ');
     lines.push('', plan.summary);
     return `${lines.join('\n')}\n`;
 }
 function renderGovernanceArtifactText(run, _plan) {
     const lines = run.governance.flatMap((item) => [`${item.ruleId}: ${item.message}`, ...item.evidence.map((evidence) => `- ${evidence}`)]);
-    const provenance = renderInvariantProvenanceBlock(run, { linePrefix: '- ' });
-    if (provenance.length > 0) {
-        lines.push('', ...provenance);
-    }
+    appendPlanEvidence(lines, run, '- ');
     return `${lines.join('\n')}\n`;
 }
 //# sourceMappingURL=render-text.js.map

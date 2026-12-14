@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.latestComparableRunOrUndefined = latestComparableRunOrUndefined;
 exports.renderTrend = renderTrend;
 const index_1 = require("../../evidence-model/src/index");
+const index_2 = require("../../policy-engine/src/index");
 const render_text_1 = require("./render-text");
 function orderedRuns(rootDir) {
     return (0, index_1.listRunIds)(rootDir)
@@ -124,7 +125,9 @@ function renderTrend(rootDir) {
         `Current run: ${current.runId}`,
         `Previous run: ${previous.runId}`,
         `Merge confidence delta: ${current.verdict.mergeConfidence - previous.verdict.mergeConfidence}`,
-        `Surviving mutant delta: ${survivingCurrent - survivingPrevious}`,
+        current.verdict.mutationEvidence === 'not-applicable'
+            ? index_2.MUTATION_NOT_APPLICABLE
+            : `Surviving mutant delta: ${survivingCurrent - survivingPrevious}`,
         `Outcome transition: ${previous.verdict.outcome} -> ${current.verdict.outcome}`
     ];
     const provenance = (0, render_text_1.renderInvariantProvenanceBlock)(current, { includeObligation: false });

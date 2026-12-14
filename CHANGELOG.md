@@ -23,6 +23,7 @@ Decision: [`docs/decisions/2026-12-13-added-line-changed-regions-and-stratified-
 
 ### Fixed
 
+- Deletion-only and metadata-only changed regions no longer trigger `mutation-missing` or a missing mutation score under constitutional risk rules. `check`, `explain` and `report` show **Mutation: not applicable**, not a measured success. The additive `verdict.mutationEvidence` field distinguishes `not-applicable`, `missing` and `measured`. A single added line restores normal pressure. [Decision and compatibility](docs/decisions/2026-12-14-mutation-applicability.md).
 - `parseUnifiedDiff` now tracks hunk-body old/new line counts so mid-hunk `+++ b/...` added lines are not mistaken for file headers, `+++ /dev/null` resets the active file so deleted-file hunks are never attributed to the previous file, `-U0` `+N,0` deletions do not leak line `N`, trailing TABs on paths with spaces are trimmed, C-escaped quoted UTF-8 paths are decoded, `\ No newline at end of file` markers and CRLF line endings are handled, and `crap4ts` / `ts-mutate` / `invariants` handle deletion-only and metadata-only regions without widening to whole-file scope.
 
 ## [0.8.0] - 2026-10-10

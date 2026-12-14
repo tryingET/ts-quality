@@ -1478,6 +1478,7 @@
       }
     ],
     "mergeConfidence": 16,
+    "mutationEvidence": "measured",
     "outcome": "fail",
     "reasons": [
       "Mutation score is 50/100 with 3 surviving mutants.",

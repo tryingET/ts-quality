@@ -13,9 +13,9 @@
   "signature": {
     "algorithm": "ed25519",
     "keyId": "sample",
-    "value": "muJVIxwPa+l62ax7hRmj5HYl1U/7iG/kxrUU43+uIG0FonUAzhkI3tFRRg3HoQEbkegApyr6yI+9ECrD7+IeAA=="
+    "value": "VqkBXSxdETTHBgT2eWLyZLPHvgvyORmMoJhQ2FNCsoVBW56T42cW4wwyZ4z/AZxQfrn5/T5D4n+2dm4MYDRKAg=="
   },
-  "subjectDigest": "sha256:9a97bed88a044a02d1201215bc3af3fbc69d0823cf841224523909fe75e465eb",
+  "subjectDigest": "sha256:1a8f25ecebfb841f5ba116807989a354b5710513e653abb9b4d03c147e692945",
   "subjectType": "json-artifact",
   "version": "1"
 }
