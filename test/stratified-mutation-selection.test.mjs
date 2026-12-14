@@ -86,6 +86,42 @@ test('S3: without changedRegions, round-robin stratifies across top-level functi
   assert.deepEqual(selection.ledger.strata, { total: 4, sampled: 4 });
 });
 
+test('S3: same-line sibling functions count separately and receive one turn each before a second site', (t) => {
+  const filePath = 'src/siblings.ts';
+  const source = 'const a=x=>x === 1 && x > 0; const b=y=>y === 2 && y > 0;';
+  const repoRoot = makeRepo({ [filePath]: source });
+  t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
+  const select = (maxSites) => mutate.selectMutationSites({ repoRoot, sourceFiles: [filePath], changedFiles: [filePath], maxSites });
+  const single = select(1);
+  assert.deepEqual(single.ledger.strata, { total: 2, sampled: 1 });
+  const pair = select(2);
+  assert.deepEqual(pair.ledger.strata, { total: 2, sampled: 2 });
+  assert.deepEqual(pair.sites.map((site) => site.startOffset < source.indexOf('const b')), [true, false]);
+  assert.equal(new Set(pair.ledger.selected.map((entry) => entry.stratum)).size, 2);
+  const eligible = mutate.discoverMutationSites(source, filePath, [], [filePath], [], false);
+  assert.deepEqual(select().sites.map((site) => site.id), eligible.map((site) => site.id));
+  assert.equal(pair.sites.every((site) => eligible.some((candidate) => candidate.id === site.id)), true);
+});
+
+test('S3: capped selection orders paths by code unit regardless of process locale', (t) => {
+  const source = 'export const f = x => x > 0;';
+  const repoRoot = makeRepo({ 'ä.ts': source, 'z.ts': source });
+  t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
+  const modulePath = distModule('packages', 'ts-mutate', 'src', 'index.js');
+  const script = `
+    const { selectMutationSites } = require(process.argv[1]);
+    const sourceFiles = ['ä.ts', 'z.ts'];
+    const selection = selectMutationSites({ repoRoot: process.argv[2], sourceFiles, changedFiles: sourceFiles, maxSites: 1 });
+    console.log(selection.sites[0].filePath);
+  `;
+  const paths = ['en_US.UTF-8', 'sv_SE.UTF-8'].map((locale) => {
+    const run = spawnSync(process.execPath, ['-e', script, modulePath, repoRoot], { encoding: 'utf8', env: { ...process.env, LC_ALL: locale } });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  });
+  assert.deepEqual(paths, ['z.ts', 'z.ts']);
+});
+
 test('S3: when budget covers fewer strata than exist, preview and check report unsampled strata explicitly', () => {
   const root = makeRepo({
     'src/sample.js': TWO_HUNK_SOURCE,

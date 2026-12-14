@@ -137,7 +137,11 @@ function outermostFunction(ranges: FunctionNodeRange[], offset: number): Functio
     .filter((range) => range.start <= offset && offset < range.end)
     .sort((left, right) => (right.end - right.start) - (left.end - left.start) || left.start - right.start)[0];
 }
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 interface SelectionStratum {
+  startOffset: number;
   label: string;
   filePath: string;
   startLine: number;
@@ -170,7 +174,7 @@ function stratifyAndSelectSites(
       (left, right) =>
         left.span.startLine - right.span.startLine ||
         left.span.endLine - right.span.endLine ||
-        left.hunkId.localeCompare(right.hunkId)
+        compareCodeUnits(left.hunkId, right.hunkId)
     );
   }
 
@@ -189,6 +193,7 @@ function stratifyAndSelectSites(
   for (const site of matched) {
     const fileRegions = activeRegionsByFile.get(site.filePath);
     let label: string;
+    let startOffset = 0;
     let startLine: number;
     let endLine: number;
     if (fileRegions && fileRegions.length > 0) {
@@ -207,7 +212,9 @@ function stratifyAndSelectSites(
       if (topFn) {
         startLine = topFn.span.startLine;
         endLine = topFn.span.endLine;
-        label = `${site.filePath}#fn:${topFn.kind}@${startLine}-${endLine}`;
+        // Sibling functions can share both the same kind and line span.
+        startOffset = topFn.start;
+        label = `${site.filePath}#fn:${topFn.kind}@${startLine}-${endLine}:${startOffset}`;
       } else {
         startLine = 0;
         endLine = 0;
@@ -217,7 +224,7 @@ function stratifyAndSelectSites(
     stratumLabelBySiteId.set(site.id, label);
     let stratum = strataByLabel.get(label);
     if (!stratum) {
-      stratum = { label, filePath: site.filePath, startLine, endLine, sites: [] };
+      stratum = { label, filePath: site.filePath, startLine, endLine, startOffset, sites: [] };
       strataByLabel.set(label, stratum);
     }
     stratum.sites.push(site);
@@ -225,10 +232,11 @@ function stratifyAndSelectSites(
 
   const orderedStrata = [...strataByLabel.values()].sort(
     (left, right) =>
-      left.filePath.localeCompare(right.filePath) ||
+      compareCodeUnits(left.filePath, right.filePath) ||
       left.startLine - right.startLine ||
+      left.startOffset - right.startOffset ||
       left.endLine - right.endLine ||
-      left.label.localeCompare(right.label)
+      compareCodeUnits(left.label, right.label)
   );
 
   if (maxSites === undefined || matched.length <= maxSites) {

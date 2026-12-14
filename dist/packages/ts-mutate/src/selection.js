@@ -104,6 +104,9 @@ function outermostFunction(ranges, offset) {
         .filter((range) => range.start <= offset && offset < range.end)
         .sort((left, right) => (right.end - right.start) - (left.end - left.start) || left.start - right.start)[0];
 }
+function compareCodeUnits(left, right) {
+    return left < right ? -1 : left > right ? 1 : 0;
+}
 function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) {
     const activeRegionsByFile = new Map();
     for (const region of changedRegions) {
@@ -118,7 +121,7 @@ function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) 
     for (const list of activeRegionsByFile.values()) {
         list.sort((left, right) => left.span.startLine - right.span.startLine ||
             left.span.endLine - right.span.endLine ||
-            left.hunkId.localeCompare(right.hunkId));
+            compareCodeUnits(left.hunkId, right.hunkId));
     }
     const functionRangesByFile = new Map();
     const getFunctionRanges = (filePath) => {
@@ -134,6 +137,7 @@ function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) 
     for (const site of matched) {
         const fileRegions = activeRegionsByFile.get(site.filePath);
         let label;
+        let startOffset = 0;
         let startLine;
         let endLine;
         if (fileRegions && fileRegions.length > 0) {
@@ -154,7 +158,9 @@ function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) 
             if (topFn) {
                 startLine = topFn.span.startLine;
                 endLine = topFn.span.endLine;
-                label = `${site.filePath}#fn:${topFn.kind}@${startLine}-${endLine}`;
+                // Sibling functions can share both the same kind and line span.
+                startOffset = topFn.start;
+                label = `${site.filePath}#fn:${topFn.kind}@${startLine}-${endLine}:${startOffset}`;
             }
             else {
                 startLine = 0;
@@ -165,15 +171,16 @@ function stratifyAndSelectSites(matched, changedRegions, sourceTexts, maxSites) 
         stratumLabelBySiteId.set(site.id, label);
         let stratum = strataByLabel.get(label);
         if (!stratum) {
-            stratum = { label, filePath: site.filePath, startLine, endLine, sites: [] };
+            stratum = { label, filePath: site.filePath, startLine, endLine, startOffset, sites: [] };
             strataByLabel.set(label, stratum);
         }
         stratum.sites.push(site);
     }
-    const orderedStrata = [...strataByLabel.values()].sort((left, right) => left.filePath.localeCompare(right.filePath) ||
+    const orderedStrata = [...strataByLabel.values()].sort((left, right) => compareCodeUnits(left.filePath, right.filePath) ||
         left.startLine - right.startLine ||
+        left.startOffset - right.startOffset ||
         left.endLine - right.endLine ||
-        left.label.localeCompare(right.label));
+        compareCodeUnits(left.label, right.label));
     if (maxSites === undefined || matched.length <= maxSites) {
         return {
             sites: matched,
