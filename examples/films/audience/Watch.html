@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free at Fifty | ts-quality</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #161a32; color: #fff9e9; font: 1rem/1.45 system-ui, sans-serif }
+  main { width: min(1120px, 94vw); margin: 2rem auto }
+  h1 { font-size: clamp(2rem, 6vw, 3.6rem); margin: 0; letter-spacing: -.04em }
+  p { margin: 0 0 1.25rem }
+  section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem }
+  h2 { font-size: 1.1rem; margin: .35rem 0; color: #161a32 }
+  article { padding: .5rem 1rem 1rem; border-radius: 1rem; background: #91e6f8; color: #161a32 }
+  article:nth-child(2) { background: #bcacff }
+  article:nth-child(3) { background: #cff174 }
+  article:nth-child(4) { background: #ffafb9 }
+  article p { margin: 0 0 .7rem }
+  video { display: block; width: 100%; aspect-ratio: 16/9; background: #161a32; border-radius: .45rem }
+  video:focus-visible { outline: 4px solid #161a32; outline-offset: 3px }
+  footer { margin-top: 1.5rem; font-size: .9rem }
+  a { color: inherit }
+</style>
+<main>
+  <h1>Free at Fifty</h1>
+  <p>Pick one story. Each stands on its own. Use the full-screen button for a closer look.</p>
+  <section aria-label="Choose your story">
+    <article>
+      <h2>Developers using AI</h2>
+      <p>What did the agent forget to test?</p>
+      <video controls playsinline preload="metadata" aria-label="The missing test" src="01-ai-developers.mp4"></video>
+    </article>
+    <article>
+      <h2>TypeScript maintainers</h2>
+      <p>Which line deserves a comment on the pull request?</p>
+      <video controls playsinline preload="metadata" aria-label="The pull request" src="02-typescript-maintainers.mp4"></video>
+    </article>
+    <article>
+      <h2>Engineering leads</h2>
+      <p>Three rules, two checks. Which rule got left out?</p>
+      <video controls playsinline preload="metadata" aria-label="The missing function" src="03-engineering-leads.mp4"></video>
+    </article>
+    <article>
+      <h2>Vibe coders</h2>
+      <p>Why did a $50 order cost $55?</p>
+      <video controls playsinline preload="metadata" aria-label="The extra charge" src="04-vibe-coders.mp4"></video>
+    </article>
+  </section>
+  <footer>ts-quality 0.9.0 | AI-generated animation and synthetic English voice | <a href="Transcripts.txt">Read the transcripts</a></footer>
+</main>
+<script>
+  const films = document.querySelectorAll('video');
+  for (const film of films) film.addEventListener('play', () => {
+    for (const other of films) if (other !== film) other.pause();
+  });
+</script>
+</html>

@@ -1,0 +1,43 @@
+{
+  "developer": [
+    "Your coding agent wrote the shipping rule. It even wrote the tests.",
+    "Shipping is free at fifty dollars or more.",
+    "Try forty-nine dollars. Then try fifty-one. Both tests pass.",
+    "But would they catch a mistake at exactly fifty?",
+    "To find out, TS Quality makes a temporary change.",
+    "Now the order has to be over fifty dollars. Fifty no longer counts.",
+    "Both tests still pass. That means the mistake slipped through.",
+    "Ask your agent for one more test. At fifty dollars, shipping must be free.",
+    "Run the same experiment again. This time, the new test catches the mistake."
+  ],
+  "maintainer": [
+    "You have a pull request to review. Which line actually changed?",
+    "Free shipping used to start above fifty dollars. Now fifty counts too.",
+    "Your diff also shows the code around that change. That's there to help you read it.",
+    "With the diff, TS Quality picks out just the new line to test.",
+    "It tries a small mistake on that line. What if fifty itself didn't count?",
+    "The tests still pass. The report calls that a survivor.",
+    "Now you can leave a specific comment. Please test free shipping at exactly fifty dollars."
+  ],
+  "lead": [
+    "Your team has time to test two small code changes before release. Which two?",
+    "Three checkout rules need attention. Shipping, discounts, and returns.",
+    "Each rule lives in its own function. You're checking the whole file.",
+    "Ask TS Quality to try two deliberate mistakes. It gives different functions a turn.",
+    "One change goes to shipping. The other goes to discounts.",
+    "That leaves returns. Nobody tried breaking that rule in this run.",
+    "Look at the selection report. It tells you which functions missed out.",
+    "Raise the limit to three and run again. Now returns get a turn, too."
+  ],
+  "builder": [
+    "You built a shop by chatting with an app builder. Imagine your first customer.",
+    "Your banner promises free shipping on orders of fifty dollars or more.",
+    "She spends exactly fifty. And the shop charges her five dollars for shipping.",
+    "Before you open, try that order yourself. Tell your builder what should happen.",
+    "At fifty dollars, shipping costs nothing. Fix it and add a test for that order.",
+    "Now ask your builder to try putting the mistake back, just for a test.",
+    "On a TypeScript shop, TS Quality can do that experiment for you.",
+    "When the test fails on the broken version, you know it can spot that extra charge.",
+    "Try the checkout again. Fifty dollars. And not a penny more."
+  ]
+}
