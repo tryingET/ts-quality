@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import type { spawnSync } from 'child_process';
 import ts from 'typescript';
 import {
   digestObject,
@@ -13,6 +13,7 @@ import {
   readJson,
   writeJson
 } from '../../evidence-model/src/index';
+import { supervisedSpawnSync } from './process-group';
 
 /** Running test commands with bounded output, the execution fingerprint and the mutation result cache. */
 
@@ -89,15 +90,19 @@ function requiredExecutable(command: string[]): string {
 }
 export function runCommand(cwd: string, testCommand: string[], timeoutMs: number): CommandOutcome {
   const started = Date.now();
-  const result = spawnSync(requiredExecutable(testCommand), testCommand.slice(1), {
+  const { result, spawnError } = supervisedSpawnSync(requiredExecutable(testCommand), testCommand.slice(1), {
     cwd,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    shell: process.platform === 'win32',
+    timeoutMs,
     env: mutationCommandEnv()
   });
   const durationMs = Date.now() - started;
   const exitCode = typeof result.status === 'number' ? result.status : undefined;
+  if (spawnError) {
+    return {
+      receipt: { status: 'error', exitCode: undefined, durationMs, details: spawnError.message },
+      errorKind: spawnError.code === 'ENOENT' ? 'command-missing' : 'spawn'
+    };
+  }
   if (result.error) {
     const error = result.error as { code?: string; message?: string };
     const timedOut = error.code === 'ETIMEDOUT';

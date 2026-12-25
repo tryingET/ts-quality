@@ -16,9 +16,9 @@ exports.loadManifest = loadManifest;
 exports.saveManifest = saveManifest;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
-const child_process_1 = require("child_process");
 const typescript_1 = __importDefault(require("typescript"));
 const index_1 = require("../../evidence-model/src/index");
+const process_group_1 = require("./process-group");
 // Bumped when mutant-workspace or outcome semantics change so cached results from older versions are not reused
 // (9: a signal-killed test process is an error, not a kill).
 const MUTATION_RUNTIME_VERSION = '9';
@@ -77,15 +77,19 @@ function requiredExecutable(command) {
 }
 function runCommand(cwd, testCommand, timeoutMs) {
     const started = Date.now();
-    const result = (0, child_process_1.spawnSync)(requiredExecutable(testCommand), testCommand.slice(1), {
+    const { result, spawnError } = (0, process_group_1.supervisedSpawnSync)(requiredExecutable(testCommand), testCommand.slice(1), {
         cwd,
-        encoding: 'utf8',
-        timeout: timeoutMs,
-        shell: process.platform === 'win32',
+        timeoutMs,
         env: mutationCommandEnv()
     });
     const durationMs = Date.now() - started;
     const exitCode = typeof result.status === 'number' ? result.status : undefined;
+    if (spawnError) {
+        return {
+            receipt: { status: 'error', exitCode: undefined, durationMs, details: spawnError.message },
+            errorKind: spawnError.code === 'ENOENT' ? 'command-missing' : 'spawn'
+        };
+    }
     if (result.error) {
         const error = result.error;
         const timedOut = error.code === 'ETIMEDOUT';

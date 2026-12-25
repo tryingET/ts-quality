@@ -10,6 +10,10 @@ type: "reference"
 
 ## [Unreleased]
 
+### Fixed
+
+- Mutation test commands no longer leave processes running (AK11692). Before, a `mutations.timeoutMs` timeout signalled only the direct child, so `npm test` → vitest fork workers kept running after the mutant was recorded as a timeout and could exhaust host memory. On POSIX hosts each baseline and mutant run of `mutations.testCommand` now leads its own process group under a small supervisor that kills and awaits the whole group when the command ends, times out, or ts-quality is interrupted or killed. Outcomes, error kinds and cache keys are unchanged. Coverage generation and witness commands are not covered yet.
+
 ## [0.9.0] - 2026-12-14
 
 ### Breaking Changes
