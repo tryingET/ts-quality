@@ -203,6 +203,26 @@ export interface AnalysisContext {
     changedFiles: string[];
     changedRegions: ChangedRegion[];
     executionFingerprint: string;
+    /** Where the changed regions came from when ts-quality generated the diff itself (changeSet.gitRange). */
+    changeSource?: ChangeSourceRecord | undefined;
+}
+/** Provenance of a diff that ts-quality generated from `changeSet.gitRange` (AK11680). */
+export interface ChangeSourceRecord {
+    kind: 'git-range';
+    /** The configured base and its resolved commit. */
+    base: string;
+    baseCommit: string;
+    /** The configured head, when set; it must equal the checked-out HEAD. */
+    head?: string | undefined;
+    /** The checked-out HEAD at run time. */
+    headCommit: string;
+    /** `worktree`: base against the worktree (no head). `head`: base against the checked-out, clean HEAD. */
+    target: 'worktree' | 'head';
+    gitVersion: string;
+    /** The git arguments after `-C <root>`, pinned config included. */
+    gitArgs: string[];
+    /** Digest of the whole generated patch, before it is limited to analyzed source files. */
+    patchDigest: string;
 }
 export declare const CONTROL_PLANE_SNAPSHOT_SCHEMA_VERSION = 1;
 export interface ControlPlaneSnapshot {

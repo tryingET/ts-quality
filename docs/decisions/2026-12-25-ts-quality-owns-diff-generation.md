@@ -37,4 +37,4 @@ The diff format is part of ts-quality's evidence contract (`2026-12-13-added-lin
 
 ## Follow-up
 
-Implementation is AK11680 (this decision task contains no code). Consumer migrations (obsidian-plugins, test-capabilities) are separate tasks in their own repos once a release ships `gitRange`.
+Implementation is AK11680 (this decision task contains no code); it landed unreleased on main on 2026-12-25 and adds `diff.renames=true`, `diff.relative=false`, `--no-textconv`, `--diff-algorithm=myers` and `--inter-hunk-context=0` to the pinned settings, and drops `GIT_DIFF_OPTS`/`GIT_EXTERNAL_DIFF` from git's environment, so no user setting changes the patch. "Limited to the analyzed source patterns" is implemented by keeping only regions of analyzed source files (`sourcePatterns` minus `testPatterns`); the patch digest covers the whole patch. Consumer migrations (obsidian-plugins, test-capabilities) are separate tasks in their own repos once a release ships `gitRange`.

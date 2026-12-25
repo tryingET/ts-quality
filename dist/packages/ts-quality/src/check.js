@@ -305,7 +305,8 @@ function runCheck(rootDir, options) {
         sourceFiles,
         changedFiles,
         changedRegions,
-        executionFingerprint: mutationRun.executionFingerprint
+        executionFingerprint: mutationRun.executionFingerprint,
+        changeSource: manifest.changeSource
     });
     const run = {
         version: '0.2.0',

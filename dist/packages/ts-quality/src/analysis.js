@@ -22,6 +22,7 @@ const index_1 = require("../../evidence-model/src/index");
 const index_2 = require("../../crap4ts/src/index");
 const index_3 = require("../../invariants/src/index");
 const config_1 = require("./config");
+const change_git_range_1 = require("./change-git-range");
 const witness_commands_1 = require("./witness-commands");
 /** Check-time analysis: changed scope, coverage generation and reading, witness plans and the analysis context. */
 function fileEntities(rootDir, filePaths) {
@@ -62,11 +63,13 @@ function uniquePaths(values) {
     }
     return result;
 }
-function missingChangeScopeError(diffFile) {
-    const detail = diffFile
-        ? ` Configured diff file ${diffFile} did not contribute any changed hunks.`
-        : '';
-    return new Error(`Changed scope is required.${detail} Provide --changed <a,b,c> or configure changeSet.files / changeSet.diffFile with at least one changed file or hunk before running ts-quality check.`);
+function missingChangeScopeError(diffFile, gitRange) {
+    const detail = gitRange
+        ? ` Configured git range ${gitRange.base}..${gitRange.head ?? 'worktree'} changed no analyzed source file.`
+        : diffFile
+            ? ` Configured diff file ${diffFile} did not contribute any changed hunks.`
+            : '';
+    return new Error(`Changed scope is required.${detail} Provide --changed <a,b,c> or configure changeSet.files / changeSet.diffFile / changeSet.gitRange with at least one changed file or hunk before running ts-quality check.`);
 }
 function runCoverageGenerationCommand(rootDir, input) {
     const command = input.command.filter((item) => item.length > 0);
@@ -173,14 +176,17 @@ function diffSourceWarnings(rootDir, sourceFiles, hunks) {
 function buildAnalysisManifest(rootDir, options) {
     const loaded = (0, config_1.loadContext)(rootDir, options?.configPath);
     const sourceFiles = sourceFilesExcludingTests(rootDir, loaded.config.sourcePatterns, loaded.config.testPatterns ?? [...index_1.DEFAULT_TEST_PATTERNS]);
-    const { regions: changedRegions, addedHunks } = (0, config_1.loadChangeDiff)(rootDir, loaded.config.changeSet.diffFile);
+    const gitRange = loaded.config.changeSet.gitRange;
+    const changeDiff = gitRange ? (0, change_git_range_1.loadGitRangeDiff)(rootDir, gitRange, sourceFiles) : (0, config_1.loadChangeDiff)(rootDir, loaded.config.changeSet.diffFile);
+    const { regions: changedRegions, addedHunks } = changeDiff;
+    const changeSource = 'source' in changeDiff ? changeDiff.source : undefined;
     const configuredChangedFiles = loaded.config.changeSet.files ?? [];
     const baseChangedFiles = options?.changedFiles
         ? options.changedFiles.map((item) => resolveChangedFileOverride(rootDir, item))
         : [...configuredChangedFiles];
     const changedFiles = uniquePaths([...baseChangedFiles, ...changedRegions.map((item) => item.filePath)]);
     if (changedFiles.length === 0) {
-        throw missingChangeScopeError(loaded.config.changeSet.diffFile || undefined);
+        throw missingChangeScopeError(loaded.config.changeSet.diffFile || undefined, gitRange);
     }
     const coveragePath = loaded.config.coverage.lcovPath ?? 'coverage/lcov.info';
     const coverageResult = readCoverageWithOptionalGeneration(rootDir, {
@@ -200,7 +206,8 @@ function buildAnalysisManifest(rootDir, options) {
         coveragePath,
         coverage: coverageResult.coverage,
         ...(coverageResult.coverageGeneration ? { coverageGeneration: coverageResult.coverageGeneration } : {}),
-        runtimeMirrorRoots: [...(loaded.config.mutations.runtimeMirrorRoots ?? ['dist'])]
+        runtimeMirrorRoots: [...(loaded.config.mutations.runtimeMirrorRoots ?? ['dist'])],
+        ...(changeSource ? { changeSource } : {})
     };
 }
 function refreshExecutionWitnessPlans(rootDir, input) {
@@ -261,7 +268,8 @@ function buildAnalysisContext(input) {
         sourceFiles: [...input.sourceFiles],
         changedFiles: [...input.changedFiles],
         changedRegions: [...input.changedRegions],
-        executionFingerprint: input.executionFingerprint
+        executionFingerprint: input.executionFingerprint,
+        ...(input.changeSource ? { changeSource: input.changeSource } : {})
     };
 }
 function isSourceTsFile(filePath) {

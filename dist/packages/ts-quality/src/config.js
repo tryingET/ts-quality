@@ -19,6 +19,7 @@ const path_1 = __importDefault(require("path"));
 const typescript_1 = __importDefault(require("typescript"));
 const index_1 = require("../../ts-mutate/src/index");
 const index_2 = require("../../evidence-model/src/index");
+const change_git_range_1 = require("./change-git-range");
 function parsePropertyName(name, sourceFile, bindings) {
     if (typescript_1.default.isIdentifier(name) || typescript_1.default.isStringLiteral(name) || typescript_1.default.isNumericLiteral(name)) {
         return name.text;
@@ -230,6 +231,10 @@ function validateConfig(raw) {
     const sourcePatterns = validateStringArray('sourcePatterns', raw.sourcePatterns) ?? [...index_2.DEFAULT_SOURCE_PATTERNS];
     const testPatterns = validateStringArray('testPatterns', raw.testPatterns) ?? [...index_2.DEFAULT_TEST_PATTERNS];
     const changeFiles = validateStringArray('changeSet.files', raw.changeSet?.files) ?? [];
+    const gitRange = (0, change_git_range_1.validateGitRange)(raw.changeSet?.gitRange);
+    if (gitRange && raw.changeSet?.diffFile) {
+        throw new Error('changeSet.gitRange and changeSet.diffFile are exclusive: set one of them');
+    }
     const mutationCommand = validateStringArray('mutations.testCommand', raw.mutations?.testCommand) ?? ['node', '--test'];
     if (mutationCommand.length === 0) {
         throw new Error('mutations.testCommand must contain at least one executable argument');
@@ -269,7 +274,8 @@ function validateConfig(raw) {
         },
         changeSet: {
             files: changeFiles,
-            diffFile: raw.changeSet?.diffFile ?? ''
+            diffFile: raw.changeSet?.diffFile ?? '',
+            ...(gitRange ? { gitRange } : {})
         },
         invariantsPath: raw.invariantsPath ?? '.ts-quality/invariants.ts',
         constitutionPath: raw.constitutionPath ?? '.ts-quality/constitution.ts',

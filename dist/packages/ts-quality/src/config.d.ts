@@ -1,4 +1,5 @@
 import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, type ParsedDiff } from '../../evidence-model/src/index';
+import { type ChangeGitRange } from './change-git-range';
 export interface TsQualityConfig {
     version?: string;
     sourcePatterns?: string[];
@@ -28,6 +29,8 @@ export interface TsQualityConfig {
     changeSet?: {
         files?: string[];
         diffFile?: string;
+        /** ts-quality runs git for this range itself (AK11680); exclusive with diffFile. */
+        gitRange?: ChangeGitRange;
     };
     invariantsPath?: string;
     constitutionPath?: string;

@@ -10,6 +10,10 @@ type: "reference"
 
 ## [Unreleased]
 
+### Added
+
+- `changeSet.gitRange: { base, head? }` lets ts-quality generate the changed-scope diff itself with pinned git settings, instead of reading a diff that a consumer wrapper composed (AK11680; decision `docs/decisions/2026-12-25-ts-quality-owns-diff-generation.md`). Without `head` it diffs `base` against the worktree; with `head` it refuses unless `head` is the checked-out, clean `HEAD`. Only analyzed source files contribute regions. `run.json` `analysis.changeSource` records the resolved commits, git version, git arguments and patch digest (additive). Setting both `gitRange` and `diffFile` is a config error. `doctor` now counts a configured `diffFile` or `gitRange` as declared changed scope.
+
 ### Fixed
 
 - Mutation test commands no longer leave processes running (AK11692). Before, a `mutations.timeoutMs` timeout signalled only the direct child, so `npm test` → vitest fork workers kept running after the mutant was recorded as a timeout and could exhaust host memory. On POSIX hosts each baseline and mutant run of `mutations.testCommand` now leads its own process group under a small supervisor that kills and awaits the whole group when the command ends, times out, or ts-quality is interrupted or killed. Outcomes, error kinds and cache keys are unchanged. Coverage generation and witness commands are not covered yet.

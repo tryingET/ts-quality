@@ -365,7 +365,8 @@ export function runCheck(rootDir: string, options?: { changedFiles?: string[]; c
     sourceFiles,
     changedFiles,
     changedRegions,
-    executionFingerprint: mutationRun.executionFingerprint
+    executionFingerprint: mutationRun.executionFingerprint,
+    changeSource: manifest.changeSource
   });
   const run: RunArtifact = {
     version: '0.2.0',

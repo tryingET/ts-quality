@@ -6,6 +6,7 @@ import {
   type AnalysisWarning,
   buildRepositoryEntity,
   collectSourceFiles,
+  type ChangeSourceRecord,
   type CoverageGenerationRecord,
   DEFAULT_TEST_PATTERNS,
   ensureDir,
@@ -25,6 +26,7 @@ import {
 import { analyzeCrap, parseLcov } from '../../crap4ts/src/index';
 import { collectExecutionWitnessPlanSummary } from '../../invariants/src/index';
 import { loadChangeDiff, loadContext, loadInvariants } from './config';
+import { type ChangeGitRange, loadGitRangeDiff } from './change-git-range';
 import {
   ExecutionWitnessRefreshResult,
   ExecutionWitnessRefreshSkipped,
@@ -69,6 +71,7 @@ export interface AnalysisManifest {
   coverage: RunArtifact['coverage'];
   coverageGeneration?: CoverageGenerationRecord | undefined;
   runtimeMirrorRoots: string[];
+  changeSource?: ChangeSourceRecord | undefined;
 }
 function resolveChangedFileOverride(rootDir: string, filePath: string): string {
   return resolveRepoLocalPath(rootDir, filePath, { allowMissing: true, kind: 'changed file override' }).relativePath;
@@ -85,11 +88,13 @@ export function uniquePaths(values: string[]): string[] {
   }
   return result;
 }
-function missingChangeScopeError(diffFile?: string): Error {
-  const detail = diffFile
+function missingChangeScopeError(diffFile?: string, gitRange?: ChangeGitRange): Error {
+  const detail = gitRange
+    ? ` Configured git range ${gitRange.base}..${gitRange.head ?? 'worktree'} changed no analyzed source file.`
+    : diffFile
     ? ` Configured diff file ${diffFile} did not contribute any changed hunks.`
     : '';
-  return new Error(`Changed scope is required.${detail} Provide --changed <a,b,c> or configure changeSet.files / changeSet.diffFile with at least one changed file or hunk before running ts-quality check.`);
+  return new Error(`Changed scope is required.${detail} Provide --changed <a,b,c> or configure changeSet.files / changeSet.diffFile / changeSet.gitRange with at least one changed file or hunk before running ts-quality check.`);
 }
 function runCoverageGenerationCommand(rootDir: string, input: { lcovPath: string; command: string[]; timeoutMs: number; attemptedAt: string }): CoverageGenerationRecord {
   const command = input.command.filter((item) => item.length > 0);
@@ -197,14 +202,17 @@ function diffSourceWarnings(rootDir: string, sourceFiles: string[], hunks: Parse
 export function buildAnalysisManifest(rootDir: string, options?: { changedFiles?: string[]; configPath?: string; generateCoverage?: boolean; observedAt?: string }): AnalysisManifest {
   const loaded = loadContext(rootDir, options?.configPath);
   const sourceFiles = sourceFilesExcludingTests(rootDir, loaded.config.sourcePatterns, loaded.config.testPatterns ?? [...DEFAULT_TEST_PATTERNS]);
-  const { regions: changedRegions, addedHunks } = loadChangeDiff(rootDir, loaded.config.changeSet.diffFile);
+  const gitRange = loaded.config.changeSet.gitRange;
+  const changeDiff = gitRange ? loadGitRangeDiff(rootDir, gitRange, sourceFiles) : loadChangeDiff(rootDir, loaded.config.changeSet.diffFile);
+  const { regions: changedRegions, addedHunks } = changeDiff;
+  const changeSource: ChangeSourceRecord | undefined = 'source' in changeDiff ? (changeDiff as { source: ChangeSourceRecord }).source : undefined;
   const configuredChangedFiles = loaded.config.changeSet.files ?? [];
   const baseChangedFiles = options?.changedFiles
     ? options.changedFiles.map((item) => resolveChangedFileOverride(rootDir, item))
     : [...configuredChangedFiles];
   const changedFiles = uniquePaths([...baseChangedFiles, ...changedRegions.map((item) => item.filePath)]);
   if (changedFiles.length === 0) {
-    throw missingChangeScopeError(loaded.config.changeSet.diffFile || undefined);
+    throw missingChangeScopeError(loaded.config.changeSet.diffFile || undefined, gitRange);
   }
   const coveragePath = loaded.config.coverage.lcovPath ?? 'coverage/lcov.info';
   const coverageResult = readCoverageWithOptionalGeneration(rootDir, {
@@ -224,7 +232,8 @@ export function buildAnalysisManifest(rootDir: string, options?: { changedFiles?
     coveragePath,
     coverage: coverageResult.coverage,
     ...(coverageResult.coverageGeneration ? { coverageGeneration: coverageResult.coverageGeneration } : {}),
-    runtimeMirrorRoots: [...(loaded.config.mutations.runtimeMirrorRoots ?? ['dist'])]
+    runtimeMirrorRoots: [...(loaded.config.mutations.runtimeMirrorRoots ?? ['dist'])],
+    ...(changeSource ? { changeSource } : {})
   };
 }
 export function refreshExecutionWitnessPlans(rootDir: string, input: {
@@ -292,6 +301,7 @@ export function buildAnalysisContext(input: {
   changedFiles: string[];
   changedRegions: RunArtifact['changedRegions'];
   executionFingerprint: string;
+  changeSource?: ChangeSourceRecord | undefined;
 }): AnalysisContext {
   return {
     runId: input.runId,
@@ -302,7 +312,8 @@ export function buildAnalysisContext(input: {
     sourceFiles: [...input.sourceFiles],
     changedFiles: [...input.changedFiles],
     changedRegions: [...input.changedRegions],
-    executionFingerprint: input.executionFingerprint
+    executionFingerprint: input.executionFingerprint,
+    ...(input.changeSource ? { changeSource: input.changeSource } : {})
   };
 }
 export function isSourceTsFile(filePath: string): boolean {

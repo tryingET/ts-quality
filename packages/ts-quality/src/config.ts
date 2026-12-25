@@ -3,6 +3,7 @@ import path from 'path';
 import ts from 'typescript';
 import { parseMutationTarget } from '../../ts-mutate/src/index';
 import { type Agent, type ConstitutionRule, type InvariantSpec, type OverrideRecord, type Waiver, type Approval, DEFAULT_SOURCE_PATTERNS, DEFAULT_TEST_PATTERNS, type ParsedDiff, parseUnifiedDiffWithText, readJson, resolveRepoLocalPath } from '../../evidence-model/src/index';
+import { type ChangeGitRange, validateGitRange } from './change-git-range';
 
 export interface TsQualityConfig {
   version?: string;
@@ -33,6 +34,8 @@ export interface TsQualityConfig {
   changeSet?: {
     files?: string[];
     diffFile?: string;
+    /** ts-quality runs git for this range itself (AK11680); exclusive with diffFile. */
+    gitRange?: ChangeGitRange;
   };
   invariantsPath?: string;
   constitutionPath?: string;
@@ -275,6 +278,10 @@ function validateConfig(raw: TsQualityConfig): Required<TsQualityConfig> {
   const sourcePatterns = validateStringArray('sourcePatterns', raw.sourcePatterns) ?? [...DEFAULT_SOURCE_PATTERNS];
   const testPatterns = validateStringArray('testPatterns', raw.testPatterns) ?? [...DEFAULT_TEST_PATTERNS];
   const changeFiles = validateStringArray('changeSet.files', raw.changeSet?.files) ?? [];
+  const gitRange = validateGitRange(raw.changeSet?.gitRange);
+  if (gitRange && raw.changeSet?.diffFile) {
+    throw new Error('changeSet.gitRange and changeSet.diffFile are exclusive: set one of them');
+  }
   const mutationCommand = validateStringArray('mutations.testCommand', raw.mutations?.testCommand) ?? ['node', '--test'];
   if (mutationCommand.length === 0) {
     throw new Error('mutations.testCommand must contain at least one executable argument');
@@ -314,7 +321,8 @@ function validateConfig(raw: TsQualityConfig): Required<TsQualityConfig> {
     },
     changeSet: {
       files: changeFiles,
-      diffFile: raw.changeSet?.diffFile ?? ''
+      diffFile: raw.changeSet?.diffFile ?? '',
+      ...(gitRange ? { gitRange } : {})
     },
     invariantsPath: raw.invariantsPath ?? '.ts-quality/invariants.ts',
     constitutionPath: raw.constitutionPath ?? '.ts-quality/constitution.ts',

@@ -94,7 +94,7 @@ export const stagedRuntimeFilesByPackage = Object.freeze({
   'policy-engine': runtimeFiles('evaluate', 'index', 'invariant-evidence', 'reports'),
   'ts-mutate': runtimeFiles('catalog', 'cli', 'execution', 'index', 'process-group', 'runner', 'selection', 'workspace'),
   'ts-quality': runtimeFiles(
-    'amend', 'analysis', 'attestations', 'check', 'cli', 'cli-args', 'cli-paths', 'cli-usage',
+    'amend', 'analysis', 'attestations', 'change-git-range', 'check', 'cli', 'cli-args', 'cli-paths', 'cli-usage',
     'config', 'doctor', 'evidence-closure', 'index', 'init-retention', 'legitimacy-commands',
     'materialize-adopt', 'mutation-remediation', 'navigation', 'navigation-git',
     'navigation-lineage', 'package-index', 'package-index-schema', 'projections', 'render-text',

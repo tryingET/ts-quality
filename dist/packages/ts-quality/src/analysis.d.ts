@@ -1,4 +1,4 @@
-import { type AnalysisContext, type AnalysisWarning, type CoverageGenerationRecord, type FileEntity, type RunArtifact, type SymbolEntity } from '../../evidence-model/src/index';
+import { type AnalysisContext, type AnalysisWarning, type ChangeSourceRecord, type CoverageGenerationRecord, type FileEntity, type RunArtifact, type SymbolEntity } from '../../evidence-model/src/index';
 import { loadContext, loadInvariants } from './config';
 import { ExecutionWitnessRefreshSummary } from './witness-commands';
 /** Check-time analysis: changed scope, coverage generation and reading, witness plans and the analysis context. */
@@ -14,6 +14,7 @@ export interface AnalysisManifest {
     coverage: RunArtifact['coverage'];
     coverageGeneration?: CoverageGenerationRecord | undefined;
     runtimeMirrorRoots: string[];
+    changeSource?: ChangeSourceRecord | undefined;
 }
 export declare function uniquePaths(values: string[]): string[];
 export declare function buildAnalysisManifest(rootDir: string, options?: {
@@ -40,6 +41,7 @@ export declare function buildAnalysisContext(input: {
     changedFiles: string[];
     changedRegions: RunArtifact['changedRegions'];
     executionFingerprint: string;
+    changeSource?: ChangeSourceRecord | undefined;
 }): AnalysisContext;
 export declare function isSourceTsFile(filePath: string): boolean;
 export declare function builtOutputRoots(runtimeMirrorRoots: string[]): string[];

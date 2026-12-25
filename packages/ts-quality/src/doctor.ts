@@ -314,9 +314,10 @@ function buildDoctorDiagnostic(rootDir: string, options?: { changedFiles?: strin
     && !sourcePatterns.some((pattern) => matchPattern(pattern, filePath)));
   const recommendations: DoctorDiagnostic['recommendations'] = [];
   const risks: DoctorDiagnostic['risks'] = [];
-  if (changed.length === 0) {
-    recommendations.push({ id: 'changed-scope', kind: 'changed-scope', summary: 'Add changed scope with --changed <a,b,c>, changeSet.files, or changeSet.diffFile before check.' });
-    risks.push({ code: 'changed-scope-missing', level: 'error', message: 'Changed scope is missing.', hint: 'Provide --changed <a,b,c> or configure changeSet.files / changeSet.diffFile.', evidence: [] });
+  const declaredDiffScope = Boolean(config?.changeSet.diffFile) || Boolean(config?.changeSet.gitRange);
+  if (changed.length === 0 && !declaredDiffScope) {
+    recommendations.push({ id: 'changed-scope', kind: 'changed-scope', summary: 'Add changed scope with --changed <a,b,c>, changeSet.files, changeSet.gitRange, or changeSet.diffFile before check.' });
+    risks.push({ code: 'changed-scope-missing', level: 'error', message: 'Changed scope is missing.', hint: 'Provide --changed <a,b,c> or configure changeSet.files / changeSet.gitRange / changeSet.diffFile.', evidence: [] });
   }
   if (!lcovExists && generateCommand.length === 0) {
     recommendations.push(coverageScripts.length > 0

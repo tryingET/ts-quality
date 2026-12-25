@@ -138,6 +138,7 @@ export type {
   AnalysisContext,
   AnalysisWarning,
   AuthorizationEvidenceClosureSummary,
+  ChangeSourceRecord,
   ConfidenceBreakdown,
   ConfidenceContribution,
   ControlPlaneSnapshot,
