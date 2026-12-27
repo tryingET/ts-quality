@@ -198,6 +198,11 @@ Changed scope and mutation breadth (since 0.9.0; see `docs/releases/migrations/v
 - `mutationSelection.selected[].stratum` is an opaque group label. `mutationSelection.strata` counts eligible groups (`total`) and groups with a selected site (`sampled`), not executed tests. `analysisWarnings` can flag `unsampled-mutation-strata` or `diff-source-mismatch` without changing policy.
 - `verdict.mutationEvidence` is `measured`, `missing` or `not-applicable`. With no mutation results, only a nonempty changed file set with explicit regions for every file, all deletion or metadata, qualifies for `not-applicable`. Do not infer this from an empty result list or an absent field in an old packet.
 
+Generated changed scope (since 0.10.0; see `docs/config-reference.md` and `docs/decisions/2026-12-25-ts-quality-owns-diff-generation.md`):
+
+- `changeSet.gitRange: { base, head? }` makes ts-quality generate the diff with pinned git settings; it is exclusive with `changeSet.diffFile`. With `head`, `check` refuses unless `head` is the checked-out `HEAD` and analyzed source is clean.
+- `run.json` `analysis.changeSource` (additive, only for `gitRange`) records `kind` `git-range`, `base`, `baseCommit`, optional `head`, `headCommit`, `target` (`worktree` or `head`), `gitVersion`, `gitArgs` and `patchDigest` over the whole unfiltered patch.
+
 Derived navigation and lineage (since 0.8.0; see `docs/releases/migrations/native-navigation.md`):
 
 - `run.json` carries additive `mutationContext` (version `1`: test command, timeout, runtime, ts-quality version, sanitized environment digest, test-file digests, one digest over all other non-hidden repository files, and dependency digests).

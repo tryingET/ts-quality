@@ -78,6 +78,8 @@ Invariant scenario support is therefore a deterministic lexical witness, not exe
 
 **0.9.0 changed scope:** Unified diffs (`changeSet.diffFile`) count only added or modified new-side lines, not unchanged context. Pure deletions mark gaps; rename-only and mode-only changes record metadata. A scope consisting entirely of those regions can have **no applicable mutation score**. With `mutations.maxSites`, eligible regions or functions take turns. Inspect `mutationSelection.strata` for groups the budget missed and `analysisWarnings` for disagreements between added lines and source.
 
+**0.10.0 diff generation and process cleanup:** `changeSet.gitRange: { base, head? }` lets ts-quality run git itself, with pinned settings, instead of reading a diff a wrapper composed; `run.json` `analysis.changeSource` records the resolved commits, git version, arguments and patch digest. On POSIX hosts mutation, coverage-generation and witness commands each run as their own process group, which is killed and awaited when the command ends, times out or ts-quality is interrupted, so test-runner workers no longer outlive a run. No evidence changes for existing configs.
+
 ### Governance that follows real import flow
 
 The governance layer is built to catch the kinds of boundary bypasses that show up in real TypeScript codebases, not just toy `import x from 'y'` examples.
@@ -116,7 +118,7 @@ The run-id and complete changed-path safeguards ship in `0.7.0`; npm `0.6.0` and
 
 ## Try it now
 
-**Upgrading to `0.9.0`:** Refresh the diff against the analyzed source, preview mutation selection again and run `check` with a new run id. Use that run as the first point of a new trend, not as a score change against `0.8.0`. See the [0.9.0 migration map](docs/releases/migrations/v0.9.0.md); earlier upgrades start with the [0.7.0](docs/releases/migrations/v0.7.0.md) and [0.8.0](docs/releases/migrations/v0.8.0.md) maps as applicable.
+**Upgrading to `0.10.0`:** No migration from `0.9.0`; switching from `changeSet.diffFile` to `changeSet.gitRange` is optional. **Upgrading to `0.9.0`:** Refresh the diff against the analyzed source, preview mutation selection again and run `check` with a new run id. Use that run as the first point of a new trend, not as a score change against `0.8.0`. See the [0.9.0 migration map](docs/releases/migrations/v0.9.0.md); earlier upgrades start with the [0.7.0](docs/releases/migrations/v0.7.0.md) and [0.8.0](docs/releases/migrations/v0.8.0.md) maps as applicable.
 
 Start with the published package when you are evaluating a target repo. Use the repo-from-source and release-maintainer paths only when you are developing or releasing `ts-quality` itself.
 
