@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { assertExecutionWitnessOutputPath, createExecutionWitnessBinding, executionWitnessBindingIssue, executionWitnessInputState } from '../../evidence-model/src/witness';
-import { spawnSync } from 'child_process';
+import type { spawnSync } from 'child_process';
+import { supervisedSpawnSync } from '../../ts-mutate/src/process-group';
 import {
   ensureDir,
   type ExecutionReceipt,
@@ -29,6 +30,35 @@ function stdioText(value: string | Buffer | undefined): string {
 }
 export function executionWitnessCommandDetails(result: ReturnType<typeof spawnSync>): string {
   return `${stdioText(result.stdout).trim()}\n${stdioText(result.stderr).trim()}`.trim().slice(0, 280);
+}
+/**
+ * Runs a coverage-generation or witness command under the AK11692 process-group supervisor, so a timeout or an
+ * interrupted ts-quality does not leave the command's workers running, and turns the outcome into a receipt.
+ */
+export function runSupervisedCommandReceipt(rootDir: string, command: string[], timeoutMs: number | undefined, unknownErrorText: string): ExecutionReceipt {
+  const [executable, ...args] = command;
+  if (!executable) {
+    throw new Error('command must contain an executable argument');
+  }
+  const started = Date.now();
+  const { result, spawnError } = supervisedSpawnSync(executable, args, { cwd: rootDir, timeoutMs, env: executionWitnessCommandEnv() });
+  const durationMs = Date.now() - started;
+  if (spawnError) {
+    return { status: 'error', exitCode: undefined, durationMs, details: spawnError.message };
+  }
+  return result.error
+    ? {
+        status: (result.error as { code?: string }).code === 'ETIMEDOUT' ? 'timeout' : 'error',
+        exitCode: typeof result.status === 'number' ? result.status : undefined,
+        durationMs,
+        details: (result.error as { message?: string }).message ?? unknownErrorText
+      }
+    : {
+        status: result.status === 0 ? 'pass' : 'fail',
+        exitCode: typeof result.status === 'number' ? result.status : undefined,
+        durationMs,
+        details: executionWitnessCommandDetails(result)
+      };
 }
 function executionWitnessReceiptPath(relativeWitnessPath: string): string {
   return relativeWitnessPath.endsWith('.json')
@@ -108,28 +138,7 @@ export function runExecutionWitnessCommand(rootDir: string, input: {
   };
   assertSafeOutputTargets();
   const inputState = executionWitnessInputState(rootDir, binding);
-  const started = Date.now();
-  const result = spawnSync(executable, command.slice(1), {
-    cwd: rootDir,
-    encoding: 'utf8',
-    timeout: input.timeoutMs,
-    shell: process.platform === 'win32',
-    env: executionWitnessCommandEnv()
-  });
-  const durationMs = Date.now() - started;
-  const receipt: ExecutionReceipt = result.error
-    ? {
-        status: (result.error as { code?: string }).code === 'ETIMEDOUT' ? 'timeout' : 'error',
-        exitCode: typeof result.status === 'number' ? result.status : undefined,
-        durationMs,
-        details: (result.error as { message?: string }).message ?? 'unknown execution witness command error'
-      }
-    : {
-        status: result.status === 0 ? 'pass' : 'fail',
-        exitCode: typeof result.status === 'number' ? result.status : undefined,
-        durationMs,
-        details: executionWitnessCommandDetails(result)
-      };
+  const receipt = runSupervisedCommandReceipt(rootDir, command, input.timeoutMs, 'unknown execution witness command error');
   const witness: ExecutionWitnessRecord = {
     binding,
     version: '1',

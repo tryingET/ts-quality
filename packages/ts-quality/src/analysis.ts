@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { spawnSync } from 'child_process';
 import {
   type AnalysisContext,
   type AnalysisWarning,
@@ -10,7 +9,6 @@ import {
   type CoverageGenerationRecord,
   DEFAULT_TEST_PATTERNS,
   ensureDir,
-  type ExecutionReceipt,
   fileDigest,
   type FileEntity,
   matchPattern,
@@ -31,9 +29,8 @@ import {
   ExecutionWitnessRefreshResult,
   ExecutionWitnessRefreshSkipped,
   ExecutionWitnessRefreshSummary,
-  executionWitnessCommandDetails,
-  executionWitnessCommandEnv,
-  runExecutionWitnessCommand
+  runExecutionWitnessCommand,
+  runSupervisedCommandReceipt
 } from './witness-commands';
 
 /** Check-time analysis: changed scope, coverage generation and reading, witness plans and the analysis context. */
@@ -105,28 +102,7 @@ function runCoverageGenerationCommand(rootDir: string, input: { lcovPath: string
   if (!executable) {
     throw new Error('coverage.generateCommand must contain an executable argument');
   }
-  const started = Date.now();
-  const result = spawnSync(executable, command.slice(1), {
-    cwd: rootDir,
-    encoding: 'utf8',
-    timeout: input.timeoutMs,
-    shell: process.platform === 'win32',
-    env: executionWitnessCommandEnv()
-  });
-  const durationMs = Date.now() - started;
-  const receipt: ExecutionReceipt = result.error
-    ? {
-        status: (result.error as { code?: string }).code === 'ETIMEDOUT' ? 'timeout' : 'error',
-        exitCode: typeof result.status === 'number' ? result.status : undefined,
-        durationMs,
-        details: (result.error as { message?: string }).message ?? 'unknown coverage generation command error'
-      }
-    : {
-        status: result.status === 0 ? 'pass' : 'fail',
-        exitCode: typeof result.status === 'number' ? result.status : undefined,
-        durationMs,
-        details: executionWitnessCommandDetails(result)
-      };
+  const receipt = runSupervisedCommandReceipt(rootDir, command, input.timeoutMs, 'unknown coverage generation command error');
   return {
     lcovPath: input.lcovPath,
     command,

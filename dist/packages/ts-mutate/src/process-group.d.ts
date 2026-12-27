@@ -20,6 +20,6 @@ export interface SupervisedCommand {
 export declare const SUPERVISES_PROCESS_GROUPS: boolean;
 export declare function supervisedSpawnSync(executable: string, args: string[], options: {
     cwd: string;
-    timeoutMs: number;
+    timeoutMs: number | undefined;
     env: Record<string, string | undefined>;
 }): SupervisedCommand;

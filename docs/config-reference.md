@@ -65,7 +65,7 @@ Supported keys:
 - `coverage.lcovPath: string` — repo-local LCOV path, default `coverage/lcov.info`.
 - `coverage.generateCommand: string[]` — optional repo-local command to create missing LCOV.
 - `coverage.generateWhenMissing: boolean` — defaults to `true`; set `false` to document the command without allowing automatic generation.
-- `coverage.generateTimeoutMs: number` — defaults to `60000`.
+- `coverage.generateTimeoutMs: number` — defaults to `60000`. `coverage.generateCommand` runs under the same process-group supervisor as `mutations.testCommand` (see `mutations.timeoutMs` below), so a timed-out coverage run leaves no workers behind.
 
 If `generateCommand` is configured and fails, or if it passes without creating the expected LCOV file, `check` fails closed instead of silently continuing with empty coverage evidence. Choose the command the same way you choose witness proof commands: prefer a target-repo script that runs the relevant tests and writes LCOV, and put any required build step before the command or inside the script when tests execute built output. For TypeScript repos whose LCOV reports built files such as `dist/**/*.js` while changed files are under `src/**/*.ts`, enable source-map coverage mapping (for example `NODE_OPTIONS=--enable-source-maps`) or otherwise configure coverage to map back to `src/**`; `check` now emits an analysis warning when it detects built-output coverage without changed-source coverage.
 
@@ -87,7 +87,7 @@ Invariant scenarios live in the separate invariants file, but `check` can now au
 - `executionWitnessCommand: string[]`
 - `executionWitnessOutput: string`
 - optional `executionWitnessTestFiles: string[]` — declare all relevant test/runtime inputs whose bytes must be bound; an omitted list does not certify an undeclared test corpus
-- optional `executionWitnessTimeoutMs: number`
+- optional `executionWitnessTimeoutMs: number` (the witness command, from `check`, `witness refresh` or `witness test`, runs under the same process-group supervisor as `mutations.testCommand`)
 - optional `executionWitnessPatterns: string[]` (defaults to `[executionWitnessOutput]` when auto-generation is configured; otherwise `check` discovers manual witnesses under `.ts-quality/witnesses/**/*.json`)
 
 `sourceFiles` are intentionally **not** configured here; they are inferred from the impacted invariant scope at runtime so the witness command stays downstream of the same changed-scope truth used by invariant evaluation. Since 0.7.0, generated witnesses include content/execution bindings and evaluation checks current digests plus configured command/tests/timeout. Legacy unbound witnesses require regeneration; see `docs/invariant-dsl.md`.

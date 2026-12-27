@@ -66,7 +66,7 @@ child.on('exit', (code, signal) => finish(() => exitLike(code, signal)));
 export function supervisedSpawnSync(
   executable: string,
   args: string[],
-  options: { cwd: string; timeoutMs: number; env: Record<string, string | undefined> }
+  options: { cwd: string; timeoutMs: number | undefined; env: Record<string, string | undefined> }
 ): SupervisedCommand {
   if (!SUPERVISES_PROCESS_GROUPS) {
     const result = spawnSync(executable, args, { cwd: options.cwd, encoding: 'utf8', timeout: options.timeoutMs, shell: true, env: options.env });

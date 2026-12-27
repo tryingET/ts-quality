@@ -17,7 +17,6 @@ exports.refreshExecutionWitnesses = refreshExecutionWitnesses;
 exports.sourceFilesExcludingTests = sourceFilesExcludingTests;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
-const child_process_1 = require("child_process");
 const index_1 = require("../../evidence-model/src/index");
 const index_2 = require("../../crap4ts/src/index");
 const index_3 = require("../../invariants/src/index");
@@ -80,28 +79,7 @@ function runCoverageGenerationCommand(rootDir, input) {
     if (!executable) {
         throw new Error('coverage.generateCommand must contain an executable argument');
     }
-    const started = Date.now();
-    const result = (0, child_process_1.spawnSync)(executable, command.slice(1), {
-        cwd: rootDir,
-        encoding: 'utf8',
-        timeout: input.timeoutMs,
-        shell: process.platform === 'win32',
-        env: (0, witness_commands_1.executionWitnessCommandEnv)()
-    });
-    const durationMs = Date.now() - started;
-    const receipt = result.error
-        ? {
-            status: result.error.code === 'ETIMEDOUT' ? 'timeout' : 'error',
-            exitCode: typeof result.status === 'number' ? result.status : undefined,
-            durationMs,
-            details: result.error.message ?? 'unknown coverage generation command error'
-        }
-        : {
-            status: result.status === 0 ? 'pass' : 'fail',
-            exitCode: typeof result.status === 'number' ? result.status : undefined,
-            durationMs,
-            details: (0, witness_commands_1.executionWitnessCommandDetails)(result)
-        };
+    const receipt = (0, witness_commands_1.runSupervisedCommandReceipt)(rootDir, command, input.timeoutMs, 'unknown coverage generation command error');
     return {
         lcovPath: input.lcovPath,
         command,

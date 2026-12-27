@@ -16,7 +16,7 @@ type: "reference"
 
 ### Fixed
 
-- Mutation test commands no longer leave processes running (AK11692). Before, a `mutations.timeoutMs` timeout signalled only the direct child, so `npm test` → vitest fork workers kept running after the mutant was recorded as a timeout and could exhaust host memory. On POSIX hosts each baseline and mutant run of `mutations.testCommand` now leads its own process group under a small supervisor that kills and awaits the whole group when the command ends, times out, or ts-quality is interrupted or killed. Outcomes, error kinds and cache keys are unchanged. Coverage generation and witness commands are not covered yet.
+- Mutation test commands no longer leave processes running (AK11692). Before, a `mutations.timeoutMs` timeout signalled only the direct child, so `npm test` → vitest fork workers kept running after the mutant was recorded as a timeout and could exhaust host memory. On POSIX hosts each baseline and mutant run of `mutations.testCommand` now leads its own process group under a small supervisor that kills and awaits the whole group when the command ends, times out, or ts-quality is interrupted or killed. Outcomes, error kinds and cache keys are unchanged. `coverage.generateCommand` and execution-witness commands (`check`, `witness refresh`, `witness test`) run under the same supervisor (AK11770); their receipts are unchanged, except that a missing executable is reported as `spawn <cmd> ENOENT` instead of `spawnSync <cmd> ENOENT`.
 
 ## [0.9.0] - 2026-12-14
 

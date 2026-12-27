@@ -5,54 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { distModule, importDist } from './helpers.mjs';
+import { alive, fixture } from './process-tree-fixture.mjs';
 
 // AK11692: a test command runs in its own process group, and the whole group is gone when runCommand returns.
 // Before, a timeout signalled only the direct child, so npm -> vitest fork workers kept running and leaked memory.
 const execution = await importDist('packages', 'ts-mutate', 'src', 'execution.js');
 const skip = process.platform === 'win32' ? 'process groups are POSIX only' : false;
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-  // A zombie still answers signal 0 until its new parent reaps it; it no longer runs or holds memory.
-  try {
-    return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
-  } catch {
-    return true;
-  }
-}
-
-// parent.js starts a grandchild that ignores SIGTERM and writes its pid, then exits or hangs as asked.
-function fixture(t, { parentHangs, grandchildStdio }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tsq-process-tree-'));
-  const pidFile = path.join(root, 'grandchild.pid');
-  t.after(() => {
-    const pid = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : 0;
-    if (pid && alive(pid)) {
-      process.kill(pid, 'SIGKILL');
-    }
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-  const grandchild = [
-    "process.on('SIGTERM', () => {});",
-    `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
-    'setInterval(() => {}, 1000);'
-  ].join(' ');
-  fs.writeFileSync(path.join(root, 'parent.js'), [
-    "const { spawn } = require('child_process');",
-    "const fs = require('fs');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: '${grandchildStdio}' }).unref();`,
-    `const deadline = Date.now() + 5000;`,
-    `const waitForPid = () => fs.existsSync(${JSON.stringify(pidFile)}) || Date.now() > deadline ? done() : setTimeout(waitForPid, 20);`,
-    `const done = () => ${parentHangs ? 'setInterval(() => {}, 1000)' : 'process.exit(0)'};`,
-    'waitForPid();',
-    ''
-  ].join('\n'));
-  return { root, pidFile };
-}
 
 test('Given a test command whose grandchild ignores SIGTERM, When the command times out, Then the whole process tree is gone', { skip }, (t) => {
   const { root, pidFile } = fixture(t, { parentHangs: true, grandchildStdio: 'inherit' });
