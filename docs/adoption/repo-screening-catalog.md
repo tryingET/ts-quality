@@ -27,9 +27,9 @@ node scripts/register-screening-catalog.mjs --entry docs/adoption/entries/<repo>
 - repo path: `/home/tryinget/ai-society/softwareco/owned/test-capabilities`
 - source of truth: `docs/dev/ts-quality-current-vs-target.md`
 - adoption stage: `accepted-repo-local-four-slices`
-- accepted by: Holding Owner (owner decision 2026-10-06, ts-quality AK6550 evidence 14172)
+- accepted by: Holding Owner (adoption: owner decision 2026-10-06, ts-quality AK6550 evidence 14172; 0.9.0 revalidation results accepted 2026-12-25, test-capabilities 87fd5e1)
 - accepted at: 2026-10-06
-- latest evidence: `target commit db984a08174978ae1fb00fc0286845b5e2eeb831 (npm ts-quality@0.7.0 exact devDependency, mutations.timeoutMs 60000)`, `tc-collect-files-accept-20261006: pass 90/100, 10/10 mutants killed, execution-backed witness`, `tc-config-overrides-accept-20261006: pass 90/100, 16/16 mutants killed, execution-backed witness`, `tc-operation-kernel-accept-20261006: pass 90/100, 6/6 mutants killed, execution-backed witness`, `tc-quantum-operation-accept-20261006: pass 90/100, 3/3 mutants killed, execution-backed witness`
+- latest evidence: `prior accepted baseline (0.7.0, 2026-10-06, target commit db984a08174978ae1fb00fc0286845b5e2eeb831): 6/6, 10/10, 3/3, 16/16 mutants killed, all pass 90/100`, `target commit 3dd0f703c676978a8a01da4afb1a614a22ff80be (npm ts-quality@0.9.0 exact devDependency, upgraded from 0.7.0 by AK10716; Node 26.15.1; accepted by the Holding Owner 2026-12-25)`, `tc-collect-files-v090-20261225b: pass 90/100, 23/23 mutants killed, strata 6/6`, `tc-config-overrides-v090-20261225b: pass 90/100, 20/20 mutants killed, strata 7/7`, `tc-operation-kernel-v090-20261225c: warn 90/100, 12/12 mutants killed, strata 3/3 (warn: 3 changed functions not instrumented by LCOV since 0.8.0)`, `tc-quantum-operation-v090-20261225b: pass 90/100, 7/7 mutants killed, strata 3/3`
 - rollback: npm uninstall ts-quality, revert mutations.timeoutMs and set adoptionStatus to paused in docs/dev/ts-quality-current-vs-target.md; keep the doc and witness README as history.
 - live slices: 4
 - ready-next slices: 0
